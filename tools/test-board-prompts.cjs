@@ -117,7 +117,7 @@ async function verifyCase(browser, origin, scenario, touch, negativeControls) {
     });
     const page = await context.newPage(), errors = [];
     page.setDefaultTimeout(15000); page.on('pageerror', error => errors.push(error.message));
-    await page.goto(origin + '/sandbox-viewer#' + fixture.stateData, { waitUntil: 'domcontentloaded' });
+    await page.goto(origin + '/sandbox-viewer?appVersion=4.0#' + fixture.stateData, { waitUntil: 'domcontentloaded' });
     const source = page.locator(`.hand-card[aria-label^=${JSON.stringify(scenario.card)}]`);
     await source.waitFor();
     await page.waitForFunction(() => parseFloat(getComputedStyle(document.querySelector('ptcg-board')).getPropertyValue('--card-size')) > 0);
@@ -202,7 +202,7 @@ async function verifyEnergyAttachment(browser, origin, touch, fixtureName) {
     });
     const page = await context.newPage(), errors = [];
     page.setDefaultTimeout(15000); page.on('pageerror', error => errors.push(error.message));
-    await page.goto(origin + '/sandbox-viewer#' + stateData, { waitUntil: 'domcontentloaded' });
+    await page.goto(origin + '/sandbox-viewer?appVersion=4.0#' + stateData, { waitUntil: 'domcontentloaded' });
     const board = page.locator('.ptcg-board-player:not(.upside-down)');
     const pokemon = beatScales ? board.locator('.ptcg-board-active ptcg-board-card').first()
       : board.locator('.ptcg-board-bench ptcg-board-card').nth(2);

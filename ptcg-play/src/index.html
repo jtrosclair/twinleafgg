@@ -46,40 +46,102 @@
   <link rel="icon" type="image/x-icon" href="favicon.ico">
   <style>
     #native-app-update:not([hidden]) {
+      --update-page: #140d22;
+      --update-glow: #4d297a;
+      --update-panel: rgba(37, 23, 58, 0.88);
+      --update-border: rgba(206, 183, 255, 0.24);
+      --update-text: var(--prizemap-text, #fff);
+      --update-body: var(--ptcg-text-secondary, #e2e8f0);
+      --update-focus: var(--prizemap-accent-text, #c4b5fd);
       box-sizing: border-box;
       display: grid;
       min-height: 100vh;
-      align-content: center;
-      justify-items: center;
-      gap: 1rem;
+      min-height: 100dvh;
+      place-items: center;
       padding: 1.5rem;
-      background: #121016;
-      color: #fff;
-      font: 1rem/1.5 system-ui, sans-serif;
+      padding: max(1.5rem, env(safe-area-inset-top)) max(1.25rem, env(safe-area-inset-right))
+        max(1.5rem, env(safe-area-inset-bottom)) max(1.25rem, env(safe-area-inset-left));
+      background: radial-gradient(ellipse at 50% 0%, var(--update-glow), transparent 70%), var(--update-page);
+      color: var(--update-text);
+      font: 1rem/1.5 -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif;
       text-align: center;
     }
-    [data-theme="light"] #native-app-update { background: #f7f5fb; color: #211a2c; }
-    #native-app-update h1, #native-app-update p { margin: 0; }
-    #native-app-update a {
-      min-height: 44px;
-      box-sizing: border-box;
-      align-content: center;
-      padding: .5rem 1rem;
-      border-radius: 1.5rem;
-      background: #6727c9;
-      color: #fff;
-      font-weight: 600;
+    [data-theme="light"] #native-app-update:not([hidden]) {
+      --update-page: #f5f1fb;
+      --update-glow: #dbccf9;
+      --update-panel: rgba(255, 255, 255, 0.8);
+      --update-border: rgba(91, 33, 182, 0.16);
+      --update-text: var(--prizemap-text, #1c1728);
+      --update-body: var(--ptcg-text-secondary, #314158);
+      --update-focus: var(--prizemap-accent-text, #5b21b6);
     }
-    #native-app-update a:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+    .native-app-update-card {
+      box-sizing: border-box;
+      width: 100%;
+      max-width: 28rem;
+      padding: clamp(1.5rem, 5vw, 2.5rem);
+      border: 1px solid var(--update-border);
+      border-radius: 2rem;
+      background: var(--update-panel);
+      box-shadow: 0 1.25rem 3rem rgba(25, 9, 52, 0.16);
+    }
+    .native-app-update-logo {
+      display: block;
+      width: 5.5rem;
+      height: 5.5rem;
+      margin: 0 auto 1.25rem;
+    }
+    #native-app-update h1 {
+      margin: 0;
+      font-size: clamp(1.75rem, 5.5vw, 2.25rem);
+      font-weight: 750;
+      letter-spacing: -0.035em;
+      line-height: 1.15;
+    }
+    #native-app-update p {
+      max-width: 23rem;
+      margin: 0.75rem auto 0;
+      color: var(--update-body);
+    }
+    .native-app-update-actions {
+      display: grid;
+      gap: 0.75rem;
+      max-width: 18rem;
+      margin: 1.5rem auto 0;
+    }
+    #native-app-update a {
+      min-height: 3rem;
+      box-sizing: border-box;
+      display: grid;
+      align-content: center;
+      padding: 0.625rem 1rem;
+      border-radius: 2rem;
+      background: linear-gradient(135deg, var(--prizemap-accent-hover, #6d28d9), var(--prizemap-accent, #5b21b6));
+      box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.22);
+      color: var(--prizemap-on-accent, #fff);
+      font-weight: 650;
+      text-decoration: none;
+    }
+    #native-app-update a[hidden] { display: none; }
+    @media (hover: hover) {
+      #native-app-update a:hover { filter: brightness(1.12); }
+    }
+    #native-app-update a:focus-visible { outline: 2px solid var(--update-focus); outline-offset: 3px; }
+    #native-app-update a:active { filter: brightness(0.92); }
   </style>
 </head>
 
 <body>
-  <main id="native-app-update" hidden aria-labelledby="native-app-update-title">
-    <h1 id="native-app-update-title">Update PrizeMap</h1>
-    <p>A newer version of PrizeMap is required to play puzzles.</p>
-    <a data-app-store="ios" href="https://apps.apple.com/app/id6756271550">Open App Store</a>
-    <a data-app-store="android" href="https://play.google.com/store/apps/details?id=com.trosclair.pokepuzzles">Open Google Play</a>
+  <main id="native-app-update" hidden aria-labelledby="native-app-update-title" data-nosnippet>
+    <div class="native-app-update-card">
+      <img class="native-app-update-logo" src="assets/prizemap-glass-white.svg" alt="" width="88" height="88" loading="lazy">
+      <h1 id="native-app-update-title">Update PrizeMap</h1>
+      <p>A new PrizeMap experience is waiting for you, and is required to continue play.</p>
+      <div class="native-app-update-actions">
+        <a data-app-store="ios" href="https://apps.apple.com/app/id6756271550">Open App Store</a>
+        <a data-app-store="android" href="https://play.google.com/store/apps/details?id=com.trosclair.pokepuzzles">Open Google Play</a>
+      </div>
+    </div>
   </main>
   <ptcg-app></ptcg-app>
 </body>

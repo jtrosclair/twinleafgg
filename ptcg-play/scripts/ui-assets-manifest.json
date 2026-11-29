@@ -5562,6 +5562,29 @@
       }
     },
     {
+      "path": "assets/prizemap-glass-white.svg",
+      "original": {
+        "path": "assets/prizemap-glass-white.svg",
+        "format": "svg",
+        "width": 1024,
+        "height": 1024,
+        "bytes": 5483,
+        "sha256": "88e8fffeb6ee40a4114f6fd12c4dd65fbbd2fe37db6a69972284af756ebdf727"
+      },
+      "optimized": {
+        "format": "svg",
+        "width": 1024,
+        "height": 1024,
+        "bytes": 5483,
+        "sha256": "88e8fffeb6ee40a4114f6fd12c4dd65fbbd2fe37db6a69972284af756ebdf727"
+      },
+      "legacyPaths": [],
+      "conversion": {
+        "kind": "authored-svg",
+        "purpose": "PrizeMap brand artwork for the required native app update notice."
+      }
+    },
+    {
       "path": "assets/prizemap-logo.webp",
       "original": {
         "path": "assets/prizemap-logo.webp",
