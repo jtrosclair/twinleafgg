@@ -76,8 +76,29 @@ test('Wrangler keeps ordinary static assets first and disables implicit HTML han
     assert(!expression.test('/simulator-manifest.json'), 'The manifest must be served directly by static assets');
   }
   assert(config.assets.run_worker_first.includes('/releases/*/card-images'));
+  assert(config.assets.run_worker_first.includes('/native-app-compatibility.json'));
   assert(config.assets.run_worker_first.includes('/releases/*/index.html'));
   assert(!config.assets.run_worker_first.includes('/releases/*'));
+});
+
+test('native compatibility is optional, platform-specific and never cached', async () => {
+  const worker = createWorker();
+  const path = '/native-app-compatibility.json';
+  const response = await worker.fetch(req(path), {});
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get('Cache-Control'), 'no-store');
+  assert.deepEqual(await response.json(), { schemaVersion: 1, minimum: {} });
+  const env = { MINIMUM_IOS_APP_VERSION: '4.0', MINIMUM_IOS_APP_BUILD: '4.0.15',
+    MINIMUM_ANDROID_APP_VERSION: '4.1' };
+  const configured = await worker.fetch(req(path), env);
+  assert.deepEqual(await configured.json(), {
+    schemaVersion: 1, minimum: { ios: { version: '4.0', build: '4.0.15' }, android: { version: '4.1' } }
+  });
+  const head = await worker.fetch(req(path, { method: 'HEAD' }), env);
+  assert.equal(head.status, 200);
+  assert.equal(await head.text(), '');
+  assert.equal((await worker.fetch(req(path), { MINIMUM_IOS_APP_BUILD: '4.0.15' })).status, 503);
+  assert.equal((await worker.fetch(req(path), { MINIMUM_ANDROID_APP_VERSION: 'latest' })).status, 503);
 });
 
 test('generated static manifest headers retain native revalidation and cross-origin ETag access', t => {

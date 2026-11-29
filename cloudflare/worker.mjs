@@ -5,6 +5,7 @@ const IMAGE_TTL = 86400;
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
 const IMAGE_TIMEOUT_MS = 10000;
 const IMMUTABLE = 'public, max-age=31536000, immutable';
+const NATIVE_VERSION = /^\d{1,9}(?:\.\d{1,9}){0,3}$/;
 const CORS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'GET, HEAD, OPTIONS',
@@ -23,6 +24,23 @@ function headers(extra = {}) { return new Headers({ ...CORS, ...extra }); }
 function error(status, message, method) {
   return new Response(method === 'HEAD' ? null : `${message}\n`, {
     status, headers: headers({ 'Cache-Control': 'no-store', 'Content-Type': 'text/plain; charset=utf-8' })
+  });
+}
+
+function nativeAppCompatibility(request, env) {
+  const minimum = {};
+  for (const [platform, prefix] of [['ios', 'IOS'], ['android', 'ANDROID']]) {
+    const version = env[`MINIMUM_${prefix}_APP_VERSION`];
+    const build = env[`MINIMUM_${prefix}_APP_BUILD`];
+    if (!version && !build) continue;
+    if (typeof version !== 'string' || !NATIVE_VERSION.test(version) ||
+        (build && (typeof build !== 'string' || !NATIVE_VERSION.test(build)))) {
+      return error(503, 'Native app compatibility policy is unavailable', request.method);
+    }
+    minimum[platform] = { version, ...(build && { build }) };
+  }
+  return new Response(request.method === 'HEAD' ? null : JSON.stringify({ schemaVersion: 1, minimum }), {
+    headers: headers({ 'Cache-Control': 'no-store', 'Content-Type': 'application/json; charset=utf-8' })
   });
 }
 
@@ -213,6 +231,7 @@ export function createWorker({ fetchImage = globalThis.fetch,
         response.headers.set('Allow', 'GET, HEAD, OPTIONS');
         return response;
       }
+      if (url.pathname === '/native-app-compatibility.json') return nativeAppCompatibility(request, env);
       if (PROXY.test(url.pathname)) {
         try {
           const target = imageUrl(url);

@@ -95,6 +95,26 @@ The initial state update is therefore necessary to undo the first move. Prompt
 callbacks are live engine continuations; snapshots with pending prompts cannot
 be treated as ordinary stable undo points.
 
+## Required native app updates
+
+PrizeMap sends `appPlatform`, `appVersion`, and `appBuild` ahead of the
+snapshot fragment. The simulator recognizes native hosts by their React
+Native WebView bridge. A native host with a missing or invalid app version
+gets the update notice and its platform's store link before the game starts.
+
+This notice ships inside the verified simulator package and the hosted viewer.
+An older app that uses a bundled or cached simulator must receive the new
+package through its existing manifest refresh to display the notice. A puzzle
+already pinned to the previous package can finish. Release a store build that
+sends its version before promoting the simulator package with the notice.
+
+For versioned builds, the simulator Worker publishes the optional minimums
+at `/native-app-compatibility.json`. Set `MINIMUM_IOS_APP_VERSION` or
+`MINIMUM_ANDROID_APP_VERSION` and optionally the corresponding
+`MINIMUM_IOS_APP_BUILD` or `MINIMUM_ANDROID_APP_BUILD` in the Worker.
+PrizeMap checks those minimums before starting new simulator sessions and
+retains the last valid policy offline.
+
 ## Reset the active puzzle
 
 Wait for the initial `StateUpdate`, then send the reset command from the native

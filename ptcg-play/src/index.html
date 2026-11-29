@@ -44,9 +44,43 @@
 
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <link rel="icon" type="image/x-icon" href="favicon.ico">
+  <style>
+    #native-app-update:not([hidden]) {
+      box-sizing: border-box;
+      display: grid;
+      min-height: 100vh;
+      align-content: center;
+      justify-items: center;
+      gap: 1rem;
+      padding: 1.5rem;
+      background: #121016;
+      color: #fff;
+      font: 1rem/1.5 system-ui, sans-serif;
+      text-align: center;
+    }
+    [data-theme="light"] #native-app-update { background: #f7f5fb; color: #211a2c; }
+    #native-app-update h1, #native-app-update p { margin: 0; }
+    #native-app-update a {
+      min-height: 44px;
+      box-sizing: border-box;
+      align-content: center;
+      padding: .5rem 1rem;
+      border-radius: 1.5rem;
+      background: #6727c9;
+      color: #fff;
+      font-weight: 600;
+    }
+    #native-app-update a:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+  </style>
 </head>
 
 <body>
+  <main id="native-app-update" hidden aria-labelledby="native-app-update-title">
+    <h1 id="native-app-update-title">Update PrizeMap</h1>
+    <p>A newer version of PrizeMap is required to play puzzles.</p>
+    <a data-app-store="ios" href="https://apps.apple.com/app/id6756271550">Open App Store</a>
+    <a data-app-store="android" href="https://play.google.com/store/apps/details?id=com.trosclair.pokepuzzles">Open Google Play</a>
+  </main>
   <ptcg-app></ptcg-app>
 </body>
 

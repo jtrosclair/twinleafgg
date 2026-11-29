@@ -4,6 +4,7 @@
   "account_id": "b81d26988ea846268f2a6a58256d51db",
   "main": "worker.mjs",
   "compatibility_date": "2026-10-30",
+  "keep_vars": true,
   "workers_dev": true,
   "routes": [
     {
@@ -24,6 +25,7 @@
       "/sandbox-viewer/",
       "/table",
       "/table/*",
+      "/native-app-compatibility.json",
       "/card-images",
       "/releases/*/index.html",
       "/releases/*/card-images"
