@@ -229,6 +229,23 @@ describe('responsive bench and drops', () => {
     expect(board.benchRows(board.bottomPlayer)).toBe(1);
   });
 
+  it('scales Stadiums with the Bench when both halves fit beside the Actives', () => {
+    bounds = { width: 820, height: 1180 };
+    board.ngOnChanges({});
+    expect(styles['--responsive-stadium-size']).toBe(styles['--bench-card-size']);
+
+    bounds = { width: 700, height: 1700 };
+    board.ngOnChanges({});
+    const active = parseFloat(styles['--active-card-size']);
+    const stadium = parseFloat(styles['--responsive-stadium-size']);
+    expect(stadium).toBeLessThan(parseFloat(styles['--bench-card-size']));
+    expect(2 * stadium + 16).toBeLessThanOrEqual((684 - active) / 2);
+
+    bounds = { width: 390, height: 844 };
+    board.ngOnChanges({});
+    expect(styles['--responsive-stadium-size']).toBe('');
+  });
+
   it('scales one-row cards with desktop space and keeps their size through a bench expansion', () => {
     bounds = { width: 1280, height: 900 };
     board.ngOnChanges({});

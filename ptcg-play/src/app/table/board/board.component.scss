@@ -248,11 +248,11 @@ ptcg-board-zone-button.opponent-discard, ptcg-board-zone-button.player-discard {
 }
 
 .board-shared-zones {
-  --stadium-size: min(calc(var(--card-size) * 1.15), var(--active-card-size));
+  --stadium-size: var(--responsive-stadium-size, min(calc(var(--card-size) * 1.15), var(--active-card-size)));
   position: absolute;
   left: calc((100% - var(--active-card-size) - 12px) / 4);
   top: var(--shared-zone-y);
-  width: 76px;
+  width: max(76px, var(--stadium-size));
   height: calc(var(--stadium-size) * #{$card-aspect-ratio});
   transform: translate(-50%, -50%);
   z-index: 2;

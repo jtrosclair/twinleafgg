@@ -367,7 +367,8 @@ export class BoardComponent implements AfterViewInit, OnDestroy, OnChanges, OnIn
     }
     host.style.setProperty('--board-content-width', `${this.isCompact ? 1200 : wideLayout.boardWidth}px`);
     host.style.setProperty('--board-rail-width', `${WIDE_BENCH_RAIL_WIDTH}px`);
-    host.style.setProperty('--board-card-max-width', tabletLayout || !this.isCompact ? 'none' : '');
+    const scaleBoardCards = !!tabletLayout || !this.isCompact;
+    host.style.setProperty('--board-card-max-width', scaleBoardCards ? 'none' : '');
     const sideSpace = this.isCompact ? 8 : Math.min((width - wideLayout.boardWidth) / 2, wideLayout.boardWidth * .15);
     const activeHeight = activeSize * 1.37;
     if (this.topPlayer?.id === this.clientId) {
@@ -375,6 +376,10 @@ export class BoardComponent implements AfterViewInit, OnDestroy, OnChanges, OnIn
     }
     topSize = Math.min(topSize, bottomSize);
     const fieldWidth = width - 16;
+    const boardWidth = this.isCompact ? Math.min(fieldWidth, 1200) : wideLayout.boardWidth;
+    // Leave room for two Stadium halves between the board edge and the Active column.
+    const stadiumHalfWidth = (boardWidth - activeSize - 12) / 4 - 8;
+    host.style.setProperty('--responsive-stadium-size', scaleBoardCards ? `${Math.min(bottomSize, stadiumHalfWidth)}px` : '');
     let topBenchHeight = 0;
     [topSize, bottomSize].forEach((size, index) => {
       const columns = this.isCompact ? [this.topBenchColumns, this.bottomBenchColumns][index] : capacities[index];

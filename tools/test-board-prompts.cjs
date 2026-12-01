@@ -100,6 +100,7 @@ async function verifyStackedBoard(browser, origin, theme) {
           playerBenchRows: Number(player.querySelector('.ptcg-board-bench').style.getPropertyValue('--bench-rows')),
           activeArtwork: box(player.querySelector('.ptcg-board-active .ptcg-board-card > ptcg-card img.base-image')),
           benchArtwork: box(opponent.querySelector('.ptcg-board-bench .ptcg-board-card > ptcg-card img.base-image')),
+          stadium: box(board.querySelector('.shared-stadium')),
           hand: document.querySelector('ptcg-hand .hand-card')?.getBoundingClientRect().toJSON(),
           scrollable: getComputedStyle(board).overflowY === 'auto', scrollHeight: board.scrollHeight };
       });
@@ -125,6 +126,13 @@ async function verifyStackedBoard(browser, origin, theme) {
         assert.equal(geometry.playerBenchRows, 1, label + ' must fit a full Bench in a single row.');
         assert(geometry.activeArtwork.width > 140 && geometry.benchArtwork.width > 130,
           label + ' must grow the visible card faces, including the Active artwork.');
+      }
+      if ([820, 1024, 1280, 1920].includes(viewport.width)) {
+        const stadium = geometry.stadium;
+        assert(Math.abs(stadium.width - geometry.benchArtwork.width) <= 1,
+          label + ' sizes the Stadium zone with the Bench cards.');
+        assert(stadium.right < playerActive.left && stadium.top >= opponentBench.bottom
+          && stadium.bottom <= playerBench.top, label + ' keeps the Stadium clear of both fields.');
       }
       if (viewport.height >= 300) {
         assert(opponentBench.top >= board.top && playerBench.bottom <= (hand?.top ?? board.bottom) + 1,
