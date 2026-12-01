@@ -1,3 +1,4 @@
+import { simulatorStaticBundle } from './simulator-static';
 import { nativePuzzleSessionId, PuzzleLoadRequest } from './webview-bridge.service';
 
 const VERSION = /^\d{1,9}(?:\.\d{1,9}){0,3}$/;
@@ -29,6 +30,9 @@ export function showNativeAppUpdate(window: Window): boolean {
   notice.querySelectorAll<HTMLElement>('[data-app-store]').forEach(link => {
     link.hidden = link.dataset.appStore !== platform;
   });
+  const logo = notice.querySelector<HTMLImageElement>('.native-app-update-logo');
+  const bundledLogo = simulatorStaticBundle()?.urls['assets/prizemap-glass-white.svg'];
+  if (logo && bundledLogo) { logo.src = bundledLogo; }
   notice.hidden = false;
   window.document.title = 'Update PrizeMap';
 
