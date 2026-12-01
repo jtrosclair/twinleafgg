@@ -131,9 +131,9 @@ test('rejects snapshot-format capabilities that disagree with the published inve
   assert(!fs.existsSync(path.join(value.publicDirectory, 'releases', previous.manifest.packageHash)));
 });
 
-test('retains board-review and session-reuse declarations with exact immutable manifests', async t => {
+test('retains board-review, session-reuse and hint declarations with exact immutable manifests', async t => {
   const value = await fixture(t);
-  const capabilities = { supportsPuzzleBoardReview: true, supportsPuzzleSessionReuse: true };
+  const capabilities = { supportsPuzzleBoardReview: true, supportsPuzzleSessionReuse: true, supportsPuzzleHints: true };
   const previous = packed(packageData('native-session', ['base64', 'gz1', 'gz2'], capabilities));
   value.publish(previous);
   assert.equal((await value.run()).action, 'previousReleaseRestored');

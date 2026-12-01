@@ -14,6 +14,7 @@ const SUPPORTED_SNAPSHOT_FORMATS = Object.freeze(['base64', 'gz1', 'gz2']);
 const SNAPSHOT_FORMATS_META = `<meta name="prizemap-supported-snapshot-formats" content="${SUPPORTED_SNAPSHOT_FORMATS.join(',')}">`;
 const PUZZLE_BOARD_REVIEW_META = '<meta name="prizemap-puzzle-board-review" content="true">';
 const PUZZLE_SESSION_REUSE_META = '<meta name="prizemap-puzzle-session-reuse" content="1">';
+const PUZZLE_HINTS_META = '<meta name="prizemap-puzzle-hints" content="true">';
 
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8',
@@ -102,7 +103,8 @@ function packageClientBuild({ root = path.resolve(__dirname, '../dist/ptcg-play'
   const stableManifest = { schemaVersion: 1, packageHash, packageBaseUrl: `releases/${packageHash}/`,
     entrypoint: 'index.html', supportedSnapshotFormats: [...SUPPORTED_SNAPSHOT_FORMATS],
     ...(index.includes(PUZZLE_BOARD_REVIEW_META) ? { supportsPuzzleBoardReview: true } : {}),
-    ...(index.includes(PUZZLE_SESSION_REUSE_META) ? { supportsPuzzleSessionReuse: true } : {}), assets };
+    ...(index.includes(PUZZLE_SESSION_REUSE_META) ? { supportsPuzzleSessionReuse: true } : {}),
+    ...(index.includes(PUZZLE_HINTS_META) ? { supportsPuzzleHints: true } : {}), assets };
   const releaseManifest = { ...stableManifest, packageBaseUrl: `/releases/${packageHash}/` };
   const archiveData = zipFiles([...files, { path: 'package-manifest.json',
     data: Buffer.from(JSON.stringify(releaseManifest, null, 2) + '\n') }]);
@@ -139,5 +141,5 @@ function packageClientBuild({ root = path.resolve(__dirname, '../dist/ptcg-play'
 if (require.main === module) { packageClientBuild(); }
 module.exports = {
   packageClientBuild, zipFiles, crc32, SUPPORTED_SNAPSHOT_FORMATS, SNAPSHOT_FORMATS_META,
-  PUZZLE_BOARD_REVIEW_META, PUZZLE_SESSION_REUSE_META
+  PUZZLE_BOARD_REVIEW_META, PUZZLE_SESSION_REUSE_META, PUZZLE_HINTS_META
 };

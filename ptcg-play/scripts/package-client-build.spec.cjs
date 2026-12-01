@@ -8,7 +8,7 @@ const crypto = require('node:crypto');
 const zlib = require('node:zlib');
 const vm = require('node:vm');
 const {
-  packageClientBuild, SUPPORTED_SNAPSHOT_FORMATS, SNAPSHOT_FORMATS_META, PUZZLE_BOARD_REVIEW_META, PUZZLE_SESSION_REUSE_META
+  packageClientBuild, SUPPORTED_SNAPSHOT_FORMATS, SNAPSHOT_FORMATS_META, PUZZLE_BOARD_REVIEW_META, PUZZLE_SESSION_REUSE_META, PUZZLE_HINTS_META
 } = require('./package-client-build.cjs');
 const { collectResources, bootstrap } = require('./static-resources.cjs');
 const { validateManifest } = require('../../tools/check-simulator-package.cjs');
@@ -52,6 +52,17 @@ test('the tagged puzzle reuse capability is advertised only with a matching HTML
   assert.notEqual(next.packageHash, previous.packageHash);
   assert.equal(next.supportsPuzzleSessionReuse, true);
   assert.equal(JSON.parse(fs.readFileSync(path.join(release, 'package-manifest.json'))).supportsPuzzleSessionReuse, true);
+});
+
+test('advertises puzzle hints only when the inventoried HTML declares them', t => {
+  const options = fixture(t), baseline = packageClientBuild(options);
+  assert.equal(baseline.supportsPuzzleHints, undefined);
+  fs.appendFileSync(path.join(options.root, 'index.html'), PUZZLE_HINTS_META);
+  const upgraded = packageClientBuild(options);
+  assert.notEqual(upgraded.packageHash, baseline.packageHash);
+  assert.equal(upgraded.supportsPuzzleHints, true);
+  const manifest = path.join(options.destination, 'releases', upgraded.packageHash, 'package-manifest.json');
+  assert.equal(JSON.parse(fs.readFileSync(manifest)).supportsPuzzleHints, true);
 });
 
 test('final HTML, engine, presentation payload, CSS and card data each invalidate the package', t => {

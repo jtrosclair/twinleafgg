@@ -28,7 +28,7 @@ function json(bytes, description) {
 
 function releaseShape(manifest, manifestURL) {
   const valid = validateManifest(manifest, manifestURL);
-  for (const capability of ['supportsPuzzleBoardReview', 'supportsPuzzleSessionReuse']) {
+  for (const capability of ['supportsPuzzleBoardReview', 'supportsPuzzleSessionReuse', 'supportsPuzzleHints']) {
     assert(manifest[capability] === undefined || manifest[capability] === true,
       `Manifest ${capability} must be true when present`);
   }
@@ -122,6 +122,7 @@ function verifySideManifest(sideBytes, archiveManifest, manifest, manifestURL) {
     ...(manifest.supportedSnapshotFormats === undefined ? {} : { supportedSnapshotFormats: manifest.supportedSnapshotFormats }),
     ...(manifest.supportsPuzzleBoardReview === true ? { supportsPuzzleBoardReview: true } : {}),
     ...(manifest.supportsPuzzleSessionReuse === true ? { supportsPuzzleSessionReuse: true } : {}),
+    ...(manifest.supportsPuzzleHints === true ? { supportsPuzzleHints: true } : {}),
     assets: manifest.assets };
   assert.deepEqual(inside, expected, 'Archived package manifest does not match the published inventory');
   assert.deepEqual(side, { ...expected, archive: manifest.archive }, 'Published side manifest does not match its verified archive/inventory');
