@@ -4,7 +4,15 @@ import { BoardInteractionService } from '../../../shared/services/board-interact
 import { Subscription } from 'rxjs';
 import { BoardCardAnimationHelper, AnimationState } from './board-card-animations.helper';
 
+import { BoardEffectTarget } from '../board-effect-prompt/board-effect-prompt';
+
 const MAX_ENERGY_CARDS = 8;
+
+export interface BoardCardPreviewLayout {
+  width: number;
+  overlayWidth: string;
+  opponentSide: boolean;
+}
 
 @Component({
   selector: 'ptcg-board-card',
@@ -16,6 +24,10 @@ export class BoardCardComponent implements OnInit, OnDestroy {
   private _cardList: CardList | PokemonCardList;
 
   @Input() showCardCount = false;
+  @Input() previewLayout?: BoardCardPreviewLayout;
+  @Input() effectTarget?: BoardEffectTarget;
+  @Input() damageAdjustment = 0;
+  @Output() effectClick = new EventEmitter<void>();
   @Output() cardClick = new EventEmitter<Card>();
   @Output() pokemonPlayed = new EventEmitter<{ pokemonId: string | number }>();
 
@@ -76,6 +88,10 @@ export class BoardCardComponent implements OnInit, OnDestroy {
   public trainerCard: Card;
   public powers: Power[] = [];
   public damage = 0;
+
+  get displayedDamage(): number {
+    return this.damage + (this.effectTarget?.delta ?? this.damageAdjustment);
+  }
   public maxHp: number | undefined;
   public hpModifier: 'increased' | 'decreased' | 'base' = 'base';
   public pokemonTypes: CardType[] = [];
@@ -131,6 +147,7 @@ export class BoardCardComponent implements OnInit, OnDestroy {
   private animationElement: HTMLElement;
   private isInPrompt = false;
   private isAnimating = false;
+  private previewResizeObserver?: ResizeObserver;
 
   constructor(
     private boardInteractionService: BoardInteractionService,
@@ -147,13 +164,44 @@ export class BoardCardComponent implements OnInit, OnDestroy {
     return entry?.imageUrl;
   }
 
+  public getPreviewSource(): { layout: BoardCardPreviewLayout; element: HTMLElement } | undefined {
+    const host = this.elementRef.nativeElement as HTMLElement;
+    const artwork = host.firstElementChild as HTMLElement | null;
+    if (!artwork) return;
+
+    const width = parseFloat(getComputedStyle(artwork).width) || 100;
+    return {
+      element: artwork,
+      layout: {
+        width,
+        overlayWidth: getComputedStyle(host).getPropertyValue('--board-card-ui-width').trim() || `${width}px`,
+        opponentSide: !!host.closest('.upside-down')
+      }
+    };
+  }
+
   // ==================== LIFECYCLE METHODS ====================
   ngOnInit() {
+    if (this.previewLayout) {
+      const host = this.elementRef.nativeElement as HTMLElement;
+      const frame = host.parentElement;
+      const { width, overlayWidth } = this.previewLayout;
+      host.style.width = `${width}px`;
+      host.style.setProperty('--board-card-ui-width', overlayWidth);
+      const scaleToFrame = (frameWidth: number) => {
+        host.style.setProperty('--board-card-preview-scale', String(frameWidth / width));
+      };
+      scaleToFrame(frame.clientWidth);
+      this.previewResizeObserver = new ResizeObserver(([entry]) => scaleToFrame(entry.contentRect.width));
+      this.previewResizeObserver.observe(frame);
+      return;
+    }
     this.setupSubscriptions();
     this.createAnimationHandlers();
   }
 
   ngOnDestroy() {
+    this.previewResizeObserver?.disconnect();
     this.cleanupSubscriptions();
     this.cleanupAnimationHandlers();
   }
@@ -468,7 +516,9 @@ export class BoardCardComponent implements OnInit, OnDestroy {
     this.setupPokemonCards(cardList);
     this.setupHpBadge(cardList);
     this.setupEnergyCards(cardList);
-    this.handleCardAnimations(cardList);
+    if (!this.previewLayout) {
+      this.handleCardAnimations(cardList);
+    }
   }
 
   // ==================== CARD SETUP METHODS ====================

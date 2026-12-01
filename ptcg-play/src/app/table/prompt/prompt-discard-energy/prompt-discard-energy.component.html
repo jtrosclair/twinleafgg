@@ -1,152 +1,76 @@
-<div class="ptcg-prompt-discard-energy">
-  <div class="ptcg-prompt-header">
-    <div class="ptcg-prompt-title">
-      {{ prompt.message }}
-    </div>
-    <div class="ptcg-prompt-controls">
-      <button mat-icon-button (click)="minimize()">
-        <svg class="ptcg-icon minimize-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7.41 8.59 12 13.17l4.59-4.58L18 10l-6 6-6-6z"></path></svg>
+<header class="ptcg-prompt-title">
+  <h2 id="ptcg-action-title" [translate]="'GAME_MESSAGES.' + prompt.message"></h2>
+  <div class="ptcg-u-spacer"></div>
+  <button type="button" mat-icon-button [attr.aria-label]="'PROMPT_INSPECT_BOARD' | translate" (click)="minimize()">
+    <svg class="ptcg-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7.41 15.41 12 10.83l4.59 4.58L18 14l-6-6-6 6z"></path></svg>
+  </button>
+</header>
+
+<div class="ptcg-prompt-content">
+  <div class="pokemon-strip" role="group" [attr.aria-label]="'PROMPT_ENERGY_SOURCES' | translate">
+    <ng-container *ngFor="let pokemon of pokemonItems">
+      <button *ngIf="pokemon.cardList.getPokemonCard() as card" type="button" class="pokemon-card"
+        [class.selected]="pokemon.selected"
+        [class.selectable]="getVisibleEnergyCards(pokemon).length > 0"
+        [disabled]="!getVisibleEnergyCards(pokemon).length && !pokemon.selected"
+        [attr.aria-pressed]="pokemon.selected"
+        (click)="selectPokemon(pokemon)"
+        (contextmenu)="showCardInfo(card, pokemon.cardList); $event.preventDefault()">
+        <img *ngIf="getCardScanUrl(card) as scan" [ptcgImageCache]="scan" alt="">
+        <span class="pokemon-caption">
+          <strong>{{ card.name }}</strong>
+          <small>{{ (pokemon.playerType === PlayerType.TOP_PLAYER ? 'PROMPT_OPPONENT_CARD' : 'PROMPT_YOUR_CARD') | translate }}</small>
+        </span>
+        <span class="energy-icons" aria-hidden="true">
+          <ng-container *ngFor="let energy of getVisibleEnergyCards(pokemon)">
+            <img *ngIf="getCustomEnergyImageUrl(energy) as icon" [ptcgImageCache]="icon" alt="">
+          </ng-container>
+        </span>
+      </button>
+    </ng-container>
+  </div>
+
+  <section class="energy-section">
+    <h3>{{ 'PROMPT_AVAILABLE_ENERGY' | translate }}</h3>
+    <div class="energy-cards available-energies" *ngIf="selectedPokemon && availableEnergies.length; else noEnergy">
+      <button type="button" class="energy-card" *ngFor="let energy of availableEnergies"
+        [attr.aria-label]="'PROMPT_SELECT_ENERGY' | translate: { name: energy.name }"
+        (click)="toggleEnergySelection(energy)" (contextmenu)="showCardInfo(energy); $event.preventDefault()">
+        <img *ngIf="getCardScanUrl(energy) as scan; else fallback" [ptcgImageCache]="scan" alt="">
+        <ng-template #fallback>{{ energy.name }}</ng-template>
       </button>
     </div>
-  </div>
+    <ng-template #noEnergy>
+      <p class="empty-state">{{ (selectedPokemon ? 'PROMPT_NO_AVAILABLE_ENERGY' : 'PROMPT_CHOOSE_ENERGY_SOURCE') | translate }}</p>
+    </ng-template>
+  </section>
 
-  <div class="ptcg-prompt-content">
-    <!-- Pokemon selection area -->
-    <div class="pokemon-selection-area">
-      <!-- Active Pokemon -->
-      <div class="pokemon-row" *ngIf="activeItems.length > 0">
-        <div class="pokemon-card" *ngFor="let pokemon of activeItems"
-          [class.top-player]="pokemon.playerType === PlayerType.TOP_PLAYER" [class.selected]="pokemon.selected"
-          [class.selectable]="pokemon.cardList.cards.length > 0 && getVisibleEnergyCards(pokemon).length > 0"
-          (click)="pokemon.cardList.cards.length > 0 && getVisibleEnergyCards(pokemon).length > 0 ? selectPokemon(pokemon) : null"
-          (contextmenu)="pokemon.cardList.cards.length > 0 ? showCardInfo(pokemon.cardList.cards[0], pokemon.cardList) : null; $event.preventDefault()">
-          <div class="pokemon-img" *ngIf="pokemon.cardList.cards.length > 0">
-            <div class="card-fallback" *ngIf="!getCardScanUrl(pokemon.cardList.getPokemonCard())">
-              {{ pokemon.cardList.getPokemonCard()?.name }}
-            </div>
-            <img *ngIf="getCardScanUrl(pokemon.cardList.getPokemonCard())"
-              [ptcgImageCache]="getCardScanUrl(pokemon.cardList.getPokemonCard())" alt="Pokemon">
-
-            <!-- Energy icons display -->
-            <div class="energy-icons-container">
-              <div class="energy-icons">
-                <ng-container *ngFor="let energy of getVisibleEnergyCards(pokemon).slice().reverse()">
-                  <div class="energy-icon">
-                    <img *ngIf="getCustomEnergyImageUrl(energy)" [ptcgImageCache]="getCustomEnergyImageUrl(energy)"
-                      [alt]="energy.name">
-                    <img *ngIf="!getCustomEnergyImageUrl(energy)" [ptcgImageCache]="getCardScanUrl(energy)" [alt]="energy.name"
-                      class="card-image">
-                  </div>
-                </ng-container>
-                <!-- Show count if there are more than displayed -->
-                <div class="energy-count" *ngIf="getTotalEnergyCount(pokemon) > 5">
-                  {{getTotalEnergyCount(pokemon)}}
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <!-- Bench Pokemon -->
-      <div class="pokemon-row" *ngIf="benchItems.length > 0">
-        <div class="pokemon-card" *ngFor="let pokemon of benchItems"
-          [class.top-player]="pokemon.playerType === PlayerType.TOP_PLAYER" [class.selected]="pokemon.selected"
-          [class.selectable]="pokemon.cardList.cards.length > 0 && getVisibleEnergyCards(pokemon).length > 0"
-          (click)="pokemon.cardList.cards.length > 0 && getVisibleEnergyCards(pokemon).length > 0 ? selectPokemon(pokemon) : null"
-          (contextmenu)="pokemon.cardList.cards.length > 0 ? showCardInfo(pokemon.cardList.cards[0], pokemon.cardList) : null; $event.preventDefault()">
-          <div class="pokemon-img" *ngIf="pokemon.cardList.cards.length > 0">
-            <div class="card-fallback" *ngIf="!getCardScanUrl(pokemon.cardList.getPokemonCard())">
-              {{ pokemon.cardList.getPokemonCard()?.name }}
-            </div>
-            <img *ngIf="getCardScanUrl(pokemon.cardList.getPokemonCard())"
-              [ptcgImageCache]="getCardScanUrl(pokemon.cardList.getPokemonCard())" alt="Pokemon">
-
-            <!-- Energy icons display -->
-            <div class="energy-icons-container">
-              <div class="energy-icons">
-                <ng-container *ngFor="let energy of getVisibleEnergyCards(pokemon).slice().reverse()">
-                  <div class="energy-icon">
-                    <img *ngIf="getCustomEnergyImageUrl(energy)" [ptcgImageCache]="getCustomEnergyImageUrl(energy)"
-                      [alt]="energy.name">
-                    <img *ngIf="!getCustomEnergyImageUrl(energy)" [ptcgImageCache]="getCardScanUrl(energy)" [alt]="energy.name"
-                      class="card-image">
-                  </div>
-                </ng-container>
-                <!-- Show count if there are more than displayed -->
-                <div class="energy-count" *ngIf="getTotalEnergyCount(pokemon) > 5">
-                  {{getTotalEnergyCount(pokemon)}}
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
+  <section class="energy-section selected-energies">
+    <h3>{{ 'PROMPT_SELECTED_ENERGY' | translate }}</h3>
+    <div *ngIf="selectedEnergies.length; else noSelection" class="energy-cards">
+      <button type="button" class="energy-card selected" *ngFor="let selection of selectedEnergies"
+        [attr.aria-label]="'PROMPT_REMOVE_ENERGY_SELECTION' | translate: { name: selection.card.name }"
+        (click)="removeEnergySelection(selection)" (contextmenu)="showCardInfo(selection.card); $event.preventDefault()">
+        <img *ngIf="selection.scanUrl; else fallback" [ptcgImageCache]="selection.scanUrl" alt="">
+        <ng-template #fallback>{{ selection.card.name }}</ng-template>
+        <svg class="ptcg-icon remove-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"></path></svg>
+      </button>
     </div>
+    <ng-template #noSelection>
+      <p class="empty-state">{{ 'PROMPT_NO_SELECTED_ENERGY' | translate }}</p>
+    </ng-template>
+  </section>
+</div>
 
-    <!-- Available energies display (always at the top, even when empty) -->
-    <div class="available-energies">
-      <h3 *ngIf="selectedPokemon">Available Energies</h3>
-      <div class="energy-cards" *ngIf="selectedPokemon && availableEnergies.length > 0">
-        <div class="energy-card" *ngFor="let energy of availableEnergies" [class.selected]="isEnergySelected(energy)"
-          (click)="toggleEnergySelection(energy)" (contextmenu)="showCardInfo(energy); $event.preventDefault()">
-          <div class="card-fallback" *ngIf="!getCardScanUrl(energy)">
-            {{ energy.name }}
-          </div>
-          <img *ngIf="getCardScanUrl(energy)" [ptcgImageCache]="getCardScanUrl(energy)" alt="Energy">
-        </div>
-      </div>
-      <!-- Empty state message for available energies -->
-      <div class="empty-state" *ngIf="selectedPokemon && availableEnergies.length === 0">
-        <p>No energy cards available on this Pokemon.</p>
-      </div>
-      <!-- Instructions if no Pokemon selected -->
-      <div class="empty-state" *ngIf="!selectedPokemon">
-        <p>Select a Pokemon to view its attached energy cards.</p>
-      </div>
-    </div>
-
-    <!-- Selected energies display -->
-    <div class="selected-energies">
-      <h3>
-        Selected Energies
-        <span class="selection-count"
-          [class.invalid]="selectedEnergies.length < minSelection || (maxSelection !== undefined && selectedEnergies.length > maxSelection)">
-          ({{ selectedEnergies.length }}{{ maxSelection !== undefined ? '/' + maxSelection : '' }})
-        </span>
-      </h3>
-      <div class="energy-cards" *ngIf="selectedEnergies.length > 0">
-        <div class="energy-card" *ngFor="let selection of selectedEnergies" (click)="removeEnergySelection(selection)"
-          (contextmenu)="showCardInfo(selection.card); $event.preventDefault()">
-          <div class="card-fallback" *ngIf="!selection.scanUrl">
-            {{ selection.card.name }}
-          </div>
-          <img *ngIf="selection.scanUrl" [ptcgImageCache]="selection.scanUrl" alt="Energy">
-          <div class="energy-card-overlay">
-            <svg class="ptcg-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"></path></svg>
-          </div>
-        </div>
-      </div>
-      <!-- Empty state for selected energies -->
-      <div class="empty-state" *ngIf="selectedEnergies.length === 0">
-        <p>No energy cards selected.</p>
-      </div>
-      <!-- <div class="selection-info" *ngIf="minSelection > 0 || maxSelection !== undefined">
-        <span *ngIf="minSelection > 0">Select at least {{ minSelection }} energy card(s).</span>
-        <span *ngIf="maxSelection !== undefined">Select at most {{ maxSelection }} energy card(s).</span>
-      </div> -->
-    </div>
-  </div>
-
-  <div class="ptcg-prompt-footer">
-    <button mat-raised-button (click)="resetSelection()">
-      Reset
-    </button>
-    <button mat-raised-button *ngIf="allowedCancel" (click)="cancel()">
-      Cancel
-    </button>
-    <button mat-raised-button color="primary" [disabled]="isInvalid || isConfirming" (click)="confirm()">
-      Confirm
-    </button>
-  </div>
+<div class="ptcg-prompt-actions">
+  <p class="selection-status" role="status">
+    {{ (statusMessage || (maxSelection === undefined ? 'PROMPT_SELECTION_TOTAL' : 'PROMPT_SELECTION_COUNT')) | translate: { count: selectedEnergies.length, max: maxSelection, min: minSelection } }}
+  </p>
+  <button type="button" mat-button [disabled]="!selectedEnergies.length" (click)="resetSelection()">
+    {{ 'PROMPT_RESET' | translate }}
+  </button>
+  <button type="button" mat-button *ngIf="allowedCancel" (click)="cancel()">{{ 'BUTTON_CANCEL' | translate }}</button>
+  <button type="button" mat-raised-button color="primary" [disabled]="isInvalid || isConfirming" (click)="confirm()">
+    {{ 'BUTTON_CONFIRM' | translate }}
+  </button>
 </div>

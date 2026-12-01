@@ -35,6 +35,14 @@ export class ThemeService {
     }
   };
 
+  private readonly onParentThemeChange = (event: MessageEvent): void => {
+    if (window.parent === window || event.source !== window.parent || event.data?.type !== 'SetPrizeMapTheme') {
+      return;
+    }
+    const theme = event.data.theme;
+    if (this.isThemeMode(theme)) { this.applyTheme(theme); }
+  };
+
   /** Starts listening once AppComponent is constructed. Safe to call repeatedly. */
   public initialize(): void {
     if (this.initialized) {
@@ -42,7 +50,8 @@ export class ThemeService {
     }
 
     this.initialized = true;
-    this.applyTheme(this.readStoredTheme());
+    this.applyTheme(this.getDocumentTheme() || this.readStoredTheme());
+    window.addEventListener('message', this.onParentThemeChange);
     window.addEventListener('prizemap-theme-change', this.onThemeChange);
     document.addEventListener('prizemap-theme-change', this.onThemeChange);
     window.addEventListener('storage', this.onStorageChange);

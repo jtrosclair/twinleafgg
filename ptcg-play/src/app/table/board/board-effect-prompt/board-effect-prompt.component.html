@@ -1,0 +1,98 @@
+<dnd-preview *ngIf="active && (moving || distributing)" class="counter-drag-layer" [allBackends]="true">
+  <ng-template let-type let-item="item">
+    <span *ngIf="type === counterType" class="damage-token damage-token-preview" aria-hidden="true">{{ item.amount }}</span>
+  </ng-template>
+</dnd-preview>
+
+<section *ngIf="active" class="effect-dock" [class.is-discarding]="discarding" [class.has-energy-picker]="discarding && source"
+  [class.has-counter-focus]="focusedCard" [class.is-distributing]="distributing"
+  [attr.aria-label]="'PROMPT_BOARD_EFFECT' | translate">
+  <div class="effect-heading">
+    <h2 aria-live="polite">
+      <ng-container *ngIf="moving">
+        {{ (source ? 'PROMPT_EFFECT_TRANSFER_TARGET' : 'PROMPT_EFFECT_TRANSFER_SOURCE') | translate: { count: remaining / 10 } }}
+      </ng-container>
+      <ng-container *ngIf="distributing">
+        {{ 'PROMPT_EFFECT_DISTRIBUTE' | translate: { count: remaining / 10 } }}
+      </ng-container>
+      <ng-container *ngIf="discarding">
+        {{ (source ? 'PROMPT_EFFECT_ENERGY_ON' : 'PROMPT_EFFECT_ENERGY_SOURCE') | translate: { name: source?.name } }}
+      </ng-container>
+    </h2>
+    <button *ngIf="focusedCard" class="board-inspect-icon" type="button"
+      [attr.aria-label]="'PROMPT_INSPECT_BOARD' | translate" [attr.title]="'PROMPT_INSPECT_BOARD' | translate"
+      (click)="setInspecting(true)">
+      <svg class="ptcg-icon" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 4.5C6.5 4.5 2 7.6 1 12c1 4.5 5.5 7.5 11 7.5S22 16.5 23 12c-1-4.4-5.5-7.5-11-7.5zm0 12a4.5 4.5 0 1 1 0-9 4.5 4.5 0 0 1 0 9z"></path></svg>
+      <span class="inspect-label" translate>PROMPT_INSPECT_BOARD</span>
+    </button>
+    <button *ngIf="discarding && source" class="close-picker" type="button"
+      [attr.aria-label]="'PROMPT_EFFECT_CLOSE_PICKER' | translate" (click)="changeSource()">
+      <span aria-hidden="true">×</span>
+    </button>
+  </div>
+
+  <div *ngIf="discarding && source" class="energy-row" [attr.aria-label]="'PROMPT_EFFECT_AVAILABLE_ENERGY' | translate" role="group">
+    <button *ngFor="let group of energyChoices; trackBy: trackEnergyGroup" type="button" class="energy-chip"
+      [disabled]="!group.indices.length || !canAddEnergy" [attr.title]="group.card.name"
+      [attr.aria-label]="'PROMPT_EFFECT_ADD_ENERGY' | translate: { name: group.card.name, count: group.indices.length }"
+      (click)="addEnergy(group)">
+      <ptcg-energy [type]="group.card.provides[0]" aria-hidden="true"></ptcg-energy>
+      <span aria-hidden="true">×{{ group.indices.length }}</span>
+    </button>
+  </div>
+
+  <div *ngIf="discarding" class="tray">
+    <span role="status">{{ 'PROMPT_EFFECT_DISCARD_COUNT' | translate: { count: energyPicks.length } }}</span>
+    <div *ngIf="discardTray.length" class="energy-row" [attr.aria-label]="'PROMPT_EFFECT_DISCARD_TRAY' | translate" role="group">
+      <button *ngFor="let group of discardTray; trackBy: trackEnergyGroup" type="button" class="energy-chip"
+        [attr.title]="group.source.name"
+        [attr.aria-label]="'PROMPT_EFFECT_UNSTAGE_ENERGY' | translate: { name: group.card.name, pokemon: group.source.name, count: group.indices.length }"
+        (click)="removeEnergy(group)">
+        <ptcg-energy [type]="group.card.provides[0]" aria-hidden="true"></ptcg-energy>
+        <span aria-hidden="true">×{{ group.indices.length }}</span>
+        <span class="tray-remove" aria-hidden="true">−</span>
+      </button>
+    </div>
+  </div>
+
+  <div class="effect-actions">
+    <div *ngIf="distributing || (moving && source)" class="amount-controls"
+      role="group" [attr.aria-label]="'PROMPT_EFFECT_COUNTERS' | translate">
+      <div class="counter-bank">
+        <ng-container *ngFor="let counter of counters">
+          <button *ngIf="counterBank[counter.slot] as amount" class="counter-handle" type="button"
+            [dragSource]="counter.source" [noHTML5Preview]="true"
+            [class.counter-dragging]="draggingCounter === counter.slot"
+            [attr.aria-pressed]="selectedCounter === counter.slot" (click)="selectCounter(counter.slot)">
+            <span class="damage-token">{{ amount }}</span>
+          </button>
+        </ng-container>
+      </div>
+      <button type="button" class="undo-placement" [disabled]="!canUndoPlacement"
+        [attr.title]="'PROMPT_EFFECT_UNDO_PLACEMENT' | translate"
+        [attr.aria-label]="'PROMPT_EFFECT_UNDO_PLACEMENT' | translate" (click)="undoPlacement()">↶</button>
+    </div>
+
+    <div class="effect-commands">
+      <button *ngIf="!focusedCard" type="button" (click)="setInspecting(true)" translate>PROMPT_INSPECT_BOARD</button>
+      <button *ngIf="moving || discarding" type="button" class="confirm-effect"
+        [disabled]="moving && !destination" (click)="confirm()">
+        {{ (moving ? 'BUTTON_OK' : 'BUTTON_DONE') | translate }}
+      </button>
+    </div>
+  </div>
+
+  <div *ngIf="focusedCard as focus" class="counter-focus">
+    <ptcg-board-card [cardList]="focus" [owner]="true" [damageAdjustment]="focusAdjustment" aria-hidden="true"></ptcg-board-card>
+    <button *ngIf="moving && source" class="source-return" type="button"
+      [attr.title]="'PROMPT_EFFECT_CHANGE_SOURCE' | translate"
+      [attr.aria-label]="'PROMPT_EFFECT_CHANGE_NAMED_SOURCE' | translate: { name: source.name }"
+      (click)="changeSource()"><span aria-hidden="true">↺</span></button>
+  </div>
+</section>
+
+<button *ngIf="pending && !active" type="button" class="ptcg-minimized-prompt"
+  aria-expanded="false" (click)="setInspecting(false)">
+  <svg class="ptcg-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7.41 15.41 12 10.83l4.59 4.58L18 14l-6-6-6 6z"></path></svg>
+  {{ 'PROMPT_RETURN_TO_SELECTION' | translate }}
+</button>

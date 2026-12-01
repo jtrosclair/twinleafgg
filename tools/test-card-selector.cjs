@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 'use strict';
 
-// Run after npm run build. Exercises Ultra Ball through the real client UI.
+// Run after npm run build. Exercises search and Prize prompts in the client UI.
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const fs = require('node:fs');
@@ -25,12 +25,13 @@ const { ProfessorsResearch } = source('sets/set-scarlet-and-violet/professors-re
 const { Artazon } = source('sets/set-paldea-evolved/artazon');
 const { Charmander } = source('sets/set-base-set/charmander');
 const { Squirtle } = source('sets/set-base-set/squirtle');
+const { Porygon } = source('sets/set-burning-shadows/porygon');
 const { FireEnergy } = source('sets/set-base-set-energy/fire-energy');
 const { WaterEnergy } = source('sets/set-base-set-energy/water-energy');
 const { GrassEnergy } = source('sets/set-base-set-energy/grass-energy');
 const { LightningEnergy } = source('sets/set-base-set-energy/lightning-energy');
 
-function fixture(typed = false) {
+function fixture(typed = false, configure = () => {}) {
   const state = new State();
   const players = [new Player(), new Player()];
   const cards = [];
@@ -49,6 +50,7 @@ function fixture(typed = false) {
   if (typed) players[0].deck.cards.push(add(Potion), add(Potion), add(BraveryCharm), add(ProfessorsResearch), add(Artazon));
   players[0].hand.cards = [add(typed ? SecretBox : UltraBall), ...Array.from({ length: 8 }, () => add(FireEnergy)),
     add(WaterEnergy), add(GrassEnergy), add(LightningEnergy)];
+  configure(players, add);
   state.players = players;
   state.phase = GamePhase.PLAYER_TURN;
   state.turn = 3;
@@ -58,13 +60,21 @@ function fixture(typed = false) {
   return Buffer.from(new StateSerializer().serialize(state)).toString('base64');
 }
 
-async function dragCard(page, source, target, useTouch, expectPreview = true) {
+async function dragCard(page, source, target, useTouch, expectPreview = true,
+  previewSelector = '.selector-drag-preview', beforeDrop = async () => {}) {
+  const preview = page.locator(previewSelector);
   await source.scrollIntoViewIfNeeded();
   if (!useTouch && expectPreview) assert(await source.evaluate(element => element.draggable), 'Mouse drag source must retain its draggable connection');
   const from = await source.boundingBox();
   const to = await target.boundingBox();
   assert(from && to, 'Drag endpoints are visible');
-  const start = { x: from.x + from.width / 2, y: from.y + from.height / 2 };
+  // The hand intentionally extends below the viewport. Start the gesture in
+  // the visible portion of its card, especially on short landscape screens.
+  const { width, height } = page.viewportSize();
+  const start = {
+    x: (Math.max(0, from.x) + Math.min(width, from.x + from.width)) / 2,
+    y: (Math.max(0, from.y) + Math.min(height, from.y + from.height)) / 2
+  };
   const end = { x: to.x + to.width / 2, y: to.y + to.height / 2 };
   const lift = { x: start.x, y: start.y + (Math.sign(end.y - start.y) || -1) * 24 };
   if (useTouch) {
@@ -80,7 +90,8 @@ async function dragCard(page, source, target, useTouch, expectPreview = true) {
         y: lift.y + (end.y - lift.y) * step / 10 });
       await page.waitForTimeout(20);
     }
-    if (expectPreview) await page.locator('.selector-drag-preview').waitFor();
+    if (expectPreview) await preview.waitFor();
+    await beforeDrop(preview);
     await touch('touchEnd');
     await cdp.detach();
   } else {
@@ -88,10 +99,11 @@ async function dragCard(page, source, target, useTouch, expectPreview = true) {
     await page.mouse.down();
     await page.mouse.move(lift.x, lift.y, { steps: 3 });
     await page.mouse.move(end.x, end.y, { steps: 12 });
-    if (expectPreview) await page.locator('.selector-drag-preview').waitFor();
+    if (expectPreview) await preview.waitFor();
+    await beforeDrop(preview);
     await page.mouse.up();
   }
-  await page.locator('.selector-drag-preview').waitFor({ state: 'detached' });
+  await preview.waitFor({ state: 'detached' });
   await page.evaluate(() => new Promise(requestAnimationFrame));
   assert.equal(await page.locator('mat-dialog-container').count(), 0, 'Dragging must not open details');
 }
@@ -133,7 +145,7 @@ async function readCardAffordances(stack, faceSelector, copySelector) {
 
 async function verify(browser, viewport, theme, origin, reducedMotion = false) {
   const useTouch = viewport.width < 1000;
-  const context = await browser.newContext({ viewport, isMobile: viewport.width < 768, hasTouch: true,
+  const context = await browser.newContext({ viewport, isMobile: viewport.width < 768, hasTouch: useTouch,
     reducedMotion: reducedMotion ? 'reduce' : 'no-preference' });
   const page = await context.newPage();
   page.setDefaultTimeout(15000);
@@ -246,6 +258,8 @@ async function verify(browser, viewport, theme, origin, reducedMotion = false) {
     await selector.locator('.selector-tabs').waitFor();
     assert.deepEqual(await selector.locator('.slot-label').allTextContents(), ['Pokémon']);
     assert.equal(await selector.locator('.choice-card').count(), 2);
+    const counts = () => selector.locator('.tab-count').allTextContents();
+    assert.deepEqual(await counts(), ['3', '11'], 'Tabs count physical cards, including stacked copies.');
     assert(await selector.getByRole('button', { name: 'Confirm', exact: true }).isEnabled());
     await selector.getByRole('tab', { name: 'All', exact: true }).click();
     assert.equal(await selector.locator('.unavailable').count(), 1);
@@ -260,6 +274,14 @@ async function verify(browser, viewport, theme, origin, reducedMotion = false) {
     await visibleArtworkReady(page);
     await page.screenshot({ path: `/tmp/twinleaf-selector-search-${theme}-${viewport.width}.png` });
     const squirtle = () => selector.getByRole('button', { name: 'Inspect Squirtle, 2 copies remaining', exact: true });
+    const add = selector.getByRole('button', { name: 'Select Squirtle', exact: true });
+    if (!useTouch) await squirtle().hover();
+    if (useTouch) await add.tap(); else await add.click();
+    assert.deepEqual(await counts(), ['2', '10']);
+    const remove = selector.getByRole('button', { name: 'Remove Squirtle from selection', exact: true });
+    if (!useTouch) await selector.locator('.selected-card').hover();
+    if (useTouch) await remove.tap(); else await remove.click();
+    assert.deepEqual(await counts(), ['3', '11']);
     await dragCard(page, squirtle(), slot(0), useTouch);
     assert.equal(await selector.locator('.stack-count').count(), 0);
     await selector.getByRole('tab', { name: 'All', exact: true }).click();
@@ -381,6 +403,71 @@ async function visibleArtworkReady(page) {
     }).every(image => image.complete));
 }
 
+async function verifyPrize(browser, viewport, theme, origin) {
+  const touch = viewport.width < 1000;
+  const context = await browser.newContext({ viewport, isMobile: viewport.width < 768, hasTouch: touch });
+  const page = await context.newPage();
+  const click = locator => touch ? locator.tap() : locator.click();
+  await page.addInitScript(theme => localStorage.setItem('prizemap:theme', theme), theme);
+  try {
+    const state = fixture(false, ([player, opponent], add) => {
+      player.active.cards = [add(Porygon), add(FireEnergy)];
+      opponent.prizes[0].cards = [add(GrassEnergy)];
+      opponent.prizes[1].cards = [];
+      Object.assign(opponent.prizes[2], { cards: [add(WaterEnergy)], isSecret: false, isPublic: true });
+    });
+    await page.goto(origin + '/sandbox-viewer#' + state, { waitUntil: 'domcontentloaded' });
+    await click(page.locator('.ptcg-board-player').last().locator('.ptcg-board-active ptcg-board-card .ptcg-board-card > ptcg-card').last());
+    await click(page.locator('mat-dialog-container .attack-name', { hasText: 'Code Check' }));
+    const dialog = page.getByRole('dialog', { name: 'Choose Prize cards' });
+    await dialog.waitFor();
+    const hiddenPrize = dialog.getByRole('button', { name: 'Prize 5', exact: true });
+    const publicPrize = dialog.getByRole('button', { name: 'Prize 3', exact: true });
+    const done = dialog.getByRole('button', { name: 'Done', exact: true });
+    assert(await done.isDisabled());
+    assert(await dialog.getByRole('button', { name: 'Prize 6', exact: true }).isDisabled());
+    assert.equal(await hiddenPrize.locator('img').count(), 0, 'Private Prize art must stay out of the DOM.');
+    assert.equal(await publicPrize.locator('img[alt="Water Energy"]').count(), 1, 'The opponent’s face-up Prize is visible.');
+    if (!touch) await hiddenPrize.hover();
+    await click(hiddenPrize);
+    assert.equal(await hiddenPrize.getAttribute('aria-pressed'), 'true');
+    assert(await done.isEnabled());
+    await done.evaluate(async button => {
+      await new Promise(requestAnimationFrame);
+      await Promise.all(button.getAnimations().map(animation => animation.finished));
+    });
+    const actionContrast = await done.evaluate(button => {
+      const luminance = color => color.match(/[\d.]+/g).slice(0, 3).map(channel => Number(channel) / 255)
+        .map(channel => channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4)
+        .reduce((sum, channel, index) => sum + channel * [0.2126, 0.7152, 0.0722][index], 0);
+      const style = getComputedStyle(button);
+      const levels = [luminance(style.color), luminance(style.backgroundColor)];
+      return (Math.max(...levels) + 0.05) / (Math.min(...levels) + 0.05);
+    });
+    assert(actionContrast >= 4.5, `The enabled Prize action needs readable contrast, got ${actionContrast}`);
+    const box = await dialog.boundingBox();
+    assert(box.x >= 0 && box.y >= 0 && box.x + box.width <= viewport.width && box.y + box.height <= viewport.height);
+    await page.screenshot({ path: `/tmp/twinleaf-prompt-prize-${theme}-${viewport.width}.png` });
+
+    await click(dialog.getByRole('button', { name: 'Inspect board' }));
+    await dialog.waitFor({ state: 'hidden' });
+    assert(await page.locator('ptcg-hand .hand-card').first().isVisible());
+    assert.equal(await page.locator('ptcg-hand .draggable, ptcg-hand .playable-arrow').count(), 0);
+    await page.screenshot({ path: `/tmp/twinleaf-prompt-inspect-${theme}-${viewport.width}.png` });
+    await click(page.getByRole('button', { name: 'Return to selection' }));
+    assert.equal(await hiddenPrize.getAttribute('aria-pressed'), 'true');
+    await click(done);
+    const reveal = page.locator('ptcg-prompt-show-cards');
+    await reveal.locator('img[alt="Grass Energy"]').or(reveal.getByText('Grass Energy', { exact: true })).first().waitFor();
+    await click(reveal.getByRole('button', { name: 'OK', exact: true }));
+    await reveal.waitFor({ state: 'detached' });
+    return { viewport, theme, opponentPrizes: true, preservesChoice: true, readOnlyHand: true };
+  } catch (error) {
+    await page.screenshot({ path: `/tmp/twinleaf-prompt-prize-failure-${theme}-${viewport.width}.png` });
+    throw error;
+  } finally { await context.close(); }
+}
+
 async function serveRelease() {
   // Pin the immutable artifact so concurrent local builds cannot replace test files.
   const manifest = JSON.parse(fs.readFileSync(path.join(root, 'ptcg-play/cloudflare-public/simulator-manifest.json')));
@@ -399,26 +486,30 @@ async function serveRelease() {
   return { origin: `http://127.0.0.1:${server.address().port}`, close: () => new Promise(resolve => server.close(resolve)) };
 }
 
-(async () => {
+module.exports = { dragCard, fixture, serveRelease, source };
+
+if (require.main === module) (async () => {
   const server = process.env.CLIENT_SIMULATOR_URL ? null : await serveRelease();
   const browser = await chromium.launch({ headless: true, ...(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE
     ? { executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE } : {}) });
   try {
     const results = [];
+    const origin = process.env.CLIENT_SIMULATOR_URL || server.origin;
     const viewports = process.argv.includes('--phone') ? [{ width: 390, height: 844 }]
       : process.argv.includes('--desktop') ? [{ width: 1280, height: 900 }]
       : process.argv.includes('--landscape') ? [{ width: 844, height: 390 }]
       : [{ width: 390, height: 844 }, { width: 1280, height: 900 }, { width: 844, height: 390 }];
     for (const viewport of viewports) {
       for (const theme of ['dark', 'light']) {
-        if (!process.argv.includes('--typed-only')) results.push(await verify(browser, viewport, theme,
-          process.env.CLIENT_SIMULATOR_URL || server.origin));
-        results.push(await verifyTyped(browser, viewport, theme, process.env.CLIENT_SIMULATOR_URL || server.origin));
+        if (!process.argv.includes('--prizes-only')) {
+          if (!process.argv.includes('--typed-only')) results.push(await verify(browser, viewport, theme, origin));
+          results.push(await verifyTyped(browser, viewport, theme, origin));
+        }
+        if (!process.argv.includes('--typed-only')) results.push(await verifyPrize(browser, viewport, theme, origin));
       }
     }
-    if (!process.argv.includes('--typed-only') && !process.argv.includes('--phone') && !process.argv.includes('--desktop') && !process.argv.includes('--landscape')) {
-      results.push(await verify(browser, { width: 390, height: 844 }, 'dark',
-        process.env.CLIENT_SIMULATOR_URL || server.origin, true));
+    if (process.argv.length === 2) {
+      results.push(await verify(browser, { width: 390, height: 844 }, 'dark', origin, true));
     }
     console.log(JSON.stringify({ ok: true, results }, null, 2));
   } finally { await browser.close(); if (server) await server.close(); }

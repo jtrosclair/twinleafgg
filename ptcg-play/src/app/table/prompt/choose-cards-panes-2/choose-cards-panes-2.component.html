@@ -1,27 +1,26 @@
-<ptcg-cards-container [keepInitialSize]="true">
-  <dnd-sortable-list [spec]="topSortable.spec" hoverTrigger="fixed" [children]="topSortable.tempList"
-    [listId]="topListId">
-
-    <ng-template dndSortableTemplate let-context>
-      <ptcg-card [class.unavailable]="!filterMap[context.data.card.fullName]" [cardback]="cardbackMap[context.data.index]" [dndSortableRender]="context" #render="dndSortableRender"
-        [dragSource]="render.source" [noHTML5Preview]="true" [placeholder]="render.isDragging$ | async"
-        [card]="context.data.card" (click)="showCardPopup(context)">
-      </ptcg-card>
-    </ng-template>
-
-  </dnd-sortable-list>
-</ptcg-cards-container>
-
-<ptcg-cards-container [keepInitialSize]="true" *ngIf="singlePaneMode === false">
-  <dnd-sortable-list [spec]="bottomSortable.spec" hoverTrigger="fixed" [children]="bottomSortable.tempList"
-    [listId]="bottomListId">
-
-    <ng-template dndSortableTemplate let-context>
-      <ptcg-card showCardCount="true" [cardback]="cardbackMap[context.data.index]"
-        [dndSortableRender]="context" #render="dndSortableRender" [dragSource]="render.source" [noHTML5Preview]="true"
-        [placeholder]="render.isDragging$ | async" [card]="context.data.card" (click)="showCardPopup(context)">
-      </ptcg-card>
-    </ng-template>
-
-  </dnd-sortable-list>
-</ptcg-cards-container>
+<dnd-sortable-list class="order-list" role="list" [spec]="sortable" hoverTrigger="fixed"
+  [children]="preview" listId="CHOOSE_CARDS_ORDER">
+  <ng-template dndSortableTemplate let-context>
+    <div class="order-card" role="listitem" [dndSortableRender]="context" #render="dndSortableRender">
+      <span class="position">{{ preview.indexOf(context.data) + 1 }}</span>
+      <button type="button" class="artwork" [dragSource]="render.source" [noHTML5Preview]="true"
+        [attr.aria-label]="'PROMPT_INSPECT_CARD' | translate: { name: context.data.card.name }"
+        (click)="inspect(context.data)">
+        <ptcg-card [card]="context.data.card" [showCardName]="false" [placeholder]="render.isDragging$ | async"></ptcg-card>
+      </button>
+      <span class="name">{{ context.data.card.name }}</span>
+      <div class="order-actions">
+        <button type="button" mat-icon-button [disabled]="disabled || preview[0] === context.data"
+          [attr.aria-label]="'PROMPT_MOVE_CARD_UP' | translate: { name: context.data.card.name }"
+          (click)="moveOne(context.data, -1)">
+          <svg class="ptcg-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m12 7-7 7 1.4 1.4L12 9.8l5.6 5.6L19 14z"></path></svg>
+        </button>
+        <button type="button" mat-icon-button [disabled]="disabled || preview[preview.length - 1] === context.data"
+          [attr.aria-label]="'PROMPT_MOVE_CARD_DOWN' | translate: { name: context.data.card.name }"
+          (click)="moveOne(context.data, 1)">
+          <svg class="ptcg-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m12 17 7-7-1.4-1.4L12 14.2 6.4 8.6 5 10z"></path></svg>
+        </button>
+      </div>
+    </div>
+  </ng-template>
+</dnd-sortable-list>

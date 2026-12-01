@@ -1,8 +1,16 @@
-import { Component, Input, OnChanges, ChangeDetectorRef } from '@angular/core';
-import { Card, ChoosePrizePrompt, CardList } from 'ptcg-server';
+import { Component, Input, OnChanges, SimpleChanges } from '@angular/core';
+import { CardList, ChoosePrizePrompt } from 'ptcg-server';
 
 import { GameService } from '../../../api/services/game.service';
 import { LocalGameState } from '../../../shared/session/session.interface';
+
+interface PrizeSlot {
+  number: number;
+  prize?: CardList;
+  index: number;
+  blocked: boolean;
+  faceDown: boolean;
+}
 
 @Component({
   selector: 'ptcg-prompt-choose-prize',
@@ -10,175 +18,67 @@ import { LocalGameState } from '../../../shared/session/session.interface';
   styleUrls: ['./prompt-choose-prize.component.scss']
 })
 export class PromptChoosePrizeComponent implements OnChanges {
-
   @Input() prompt: ChoosePrizePrompt;
   @Input() gameState: LocalGameState;
 
+  public slots: PrizeSlot[] = [];
+  private selection: number[] = [];
 
-  public cards: Card[];
-  public prizes: (CardList | null)[] = new Array(6).fill(null);
-  public cardbackMap: { [index: number]: boolean } = {};
-  public allowedCancel: boolean;
-  public promptId: number;
-  public message: string;
-  public isInvalid = false;
-  public hasSecret: boolean;
-  private result: number[] = [];
+  constructor(private gameService: GameService) { }
 
-  // Maps grid positions to the index of non-empty prizes only
-  private prizeIndexMap: { [visualIndex: number]: number } = {};
-  // Maps from the grid position index to actual prize array index
-  private gridToPrizeMap: { [gridIndex: number]: number } = {};
-  // Maps from the non-empty prize index to grid position
-  private prizeToGridMap: { [prizeIndex: number]: number } = {};
+  get count(): number { return this.prompt.options.count; }
+  get selectedCount(): number { return this.selection.length; }
 
+  ngOnChanges(changes: SimpleChanges): void {
+    if (changes.prompt) { this.selection = []; }
+    const state = this.gameState.state;
+    const { useOpponentPrizes, blocked, isSecret } = this.prompt.options;
+    const owner = state.players.find(player => useOpponentPrizes
+      ? player.id !== this.prompt.playerId : player.id === this.prompt.playerId);
+    const available = this.prompt.availablePrizes(state);
+    this.slots = [5, 6, 3, 4, 1, 2].map((number, position) => {
+      const prize = owner?.prizes[position];
+      const index = available.indexOf(prize);
+      return {
+        number, prize, index,
+        blocked: index === -1 || blocked.includes(index),
+        faceDown: isSecret || !!prize && (prize.isSecret || useOpponentPrizes && !prize.isPublic && !prize.faceUpPrize)
+      };
+    });
+    this.selection = this.selection.filter(index => this.slots.some(slot => slot.index === index && !slot.blocked));
+  }
 
-  constructor(
-    private gameService: GameService,
-    private cdr: ChangeDetectorRef
-  ) { }
+  public isSelected(slot: PrizeSlot): boolean { return this.selection.includes(slot.index); }
 
-  public minimize() {
+  public canToggle(slot: PrizeSlot): boolean {
+    return !this.gameState.deleted && !slot.blocked
+      && (this.count === 1 || this.selectedCount < this.count || this.isSelected(slot));
+  }
+
+  public toggle(slot: PrizeSlot): void {
+    if (!this.canToggle(slot)) { return; }
+    if (this.isSelected(slot)) {
+      this.selection = this.selection.filter(index => index !== slot.index);
+    } else {
+      this.selection = this.count === 1 ? [slot.index] : [...this.selection, slot.index];
+    }
+  }
+
+  public trackSlot(_index: number, slot: PrizeSlot): number { return slot.number; }
+
+  public minimize(): void {
     this.gameService.setPromptMinimized(this.gameState.localId, true);
   }
 
-  public cancel() {
-    const gameId = this.gameState.gameId;
-    const id = this.promptId;
-    this.gameService.resolvePrompt(gameId, id, null);
-  }
-
-  public confirm() {
-    const gameId = this.gameState.gameId;
-    const id = this.promptId;
-    this.gameService.resolvePrompt(gameId, id, this.result);
-  }
-
-  public onPrizeClick(prize: CardList, gridIndex: number) {
-    // Ignore clicks on empty prize slots
-    if (!prize || prize.cards.length === 0) {
-      return;
+  public cancel(): void {
+    if (this.prompt.options.allowCancel && !this.gameState.deleted) {
+      this.gameService.resolvePrompt(this.gameState.gameId, this.prompt.id, null);
     }
-
-    // The prompt decoder expects an index into the filtered list of non-empty prizes
-    const nonEmptyPrizeIndex = this.prizeIndexMap[gridIndex];
-
-    if (nonEmptyPrizeIndex === undefined) {
-      console.error('No prize index mapping for grid index:', gridIndex);
-      return;
-    }
-
-    const count = this.prompt.options.count || 1;
-    const isCurrentlySelected = this.isPrizeSelected(gridIndex);
-
-    // Single selection mode (most common case)
-    if (count === 1) {
-      if (isCurrentlySelected) {
-        // If already selected, unselect it
-        this.result = [];
-      } else {
-        // Clear previous selections and select the new one
-        this.result = [nonEmptyPrizeIndex];
-      }
-    } else {
-      // Multiple selection mode
-      if (isCurrentlySelected) {
-        // If already selected, remove it from selection
-        const index = this.result.indexOf(nonEmptyPrizeIndex);
-        if (index !== -1) {
-          this.result.splice(index, 1);
-        }
-      } else if (this.result.length < count) {
-        // If not selected and we haven't reached the limit, add it
-        this.result.push(nonEmptyPrizeIndex);
-      }
-    }
-
-    // Update validation state
-    this.isInvalid = this.result.length !== count;
   }
 
-  // Check if a prize is selected by comparing the actual prize index
-  public isPrizeSelected(gridIndex: number): boolean {
-    const nonEmptyPrizeIndex = this.prizeIndexMap[gridIndex];
-    return nonEmptyPrizeIndex !== undefined && this.result.indexOf(nonEmptyPrizeIndex) !== -1;
-  }
-
-  // Keep prize grid positions stable during selection.
-  public trackByPrize(index: number, prize: CardList | null): any {
-    if (!prize) {
-      return `empty-${index}`;
-    }
-    return `prize-${index}`;
-  }
-
-  // Keep this for backward compatibility
-  public onChange(result: number[]) {
-    const count = this.prompt.options.count;
-    this.result = result;
-    this.isInvalid = result.length !== count;
-  }
-
-  ngOnChanges() {
-    if (this.prompt && this.gameState && !this.promptId) {
-      const state = this.gameState.state;
-      const prompt = this.prompt;
-      const player = state.players.find(p => p.id === this.prompt.playerId);
-      if (player === undefined) {
-        return;
-      }
-
-      // Reset all maps
-      this.gridToPrizeMap = {};
-      this.prizeToGridMap = {};
-      this.prizeIndexMap = {};
-
-      // Initialize the prizes array (for grid display)
-      this.prizes = new Array(6).fill(null);
-
-      // Map player prizes to our grid positions (actual prizes array)
-      player.prizes.forEach((prize, prizeArrayIndex) => {
-        if (prizeArrayIndex < 6) {
-          // Store the prize in the grid at the same position
-          this.prizes[prizeArrayIndex] = prize;
-          // Map grid index to prize array index
-          this.gridToPrizeMap[prizeArrayIndex] = prizeArrayIndex;
-          // Map prize array index to grid index
-          this.prizeToGridMap[prizeArrayIndex] = prizeArrayIndex;
-        }
-      });
-
-      // Create the non-empty prize index mapping that the prompt decoder expects
-      // The prompt decoder expects indexes into the filtered array of non-empty prizes
-      const nonEmptyPrizes = player.prizes.filter(p => p.cards.length > 0);
-
-      // Each non-empty prize gets a sequential index
-      nonEmptyPrizes.forEach((prize, nonEmptyIndex) => {
-        // Find the original index of this prize in the player.prizes array
-        const originalPrizeIndex = player.prizes.indexOf(prize);
-        // Map the grid index to the non-empty prize index
-        this.prizeIndexMap[originalPrizeIndex] = nonEmptyIndex;
-      });
-
-      // Still maintain the original cards array for compatibility
-      const cards: Card[] = [];
-      const cardbackMap: { [index: number]: boolean } = {};
-      player.prizes.forEach((prize) => {
-        prize.cards.forEach(card => {
-          cardbackMap[cards.length] = prize.isSecret;
-          cards.push(card);
-        });
-      });
-
-      this.hasSecret = player.prizes.some(p => p.cards.length > 0 && p.isSecret);
-      this.cards = cards;
-      this.cardbackMap = cardbackMap;
-      this.allowedCancel = prompt.options.allowCancel;
-      this.message = prompt.message;
-      this.promptId = prompt.id;
-      this.result = [];
-      this.isInvalid = true;
-
+  public confirm(): void {
+    if (!this.gameState.deleted && this.selectedCount === this.count) {
+      this.gameService.resolvePrompt(this.gameState.gameId, this.prompt.id, this.selection);
     }
   }
 }

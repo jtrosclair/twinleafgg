@@ -1,7 +1,7 @@
 <div class="ptcg-prompt-title">
-  <h2 translate>PROMPT_ATTACH_ENERGY_TITLE</h2>
+  <h2 id="ptcg-action-title" translate>PROMPT_ATTACH_ENERGY_TITLE</h2>
   <div class="ptcg-u-spacer"></div>
-  <button mat-button mat-icon-button (click)="minimize()">
+  <button type="button" mat-icon-button [attr.aria-label]="'PROMPT_INSPECT_BOARD' | translate" (click)="minimize()">
     <svg class="ptcg-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7.41 8.59 12 13.17l4.59-4.58L18 10l-6 6-6-6z"></path></svg>
   </button>
 </div>
@@ -9,11 +9,14 @@
 <div class="ptcg-prompt-content">
   <p [translate]="'GAME_MESSAGES.' + message"></p>
 
-  <ptcg-choose-pokemons-pane [pokemonData]="pokemonData" (cardDrop)="onCardDrop($event)">
+  <p *ngIf="cardListCards.length" [translate]="selectedEnergy ? 'PROMPT_ENERGY_DESTINATION' : 'PROMPT_ENERGY_TO_ATTACH'"></p>
+
+  <ptcg-choose-pokemons-pane [pokemonData]="pokemonData" (cardDrop)="onCardDrop($event)" (cardClick)="chooseDestination($event)">
   </ptcg-choose-pokemons-pane>
 
-  <ptcg-choose-cards-panes [cards]="cardListCards" [filter]="{}" [singlePaneMode]="true"
-    [noBottomPane]="true" [dragConfig]="getCardsPanesConfig()" (changeCards)="onChange($event)">
+  <ptcg-choose-cards-panes [cards]="cardListCards"
+    [transferMode]="true"
+    [disabled]="gameState.deleted" [pickedCard]="selectedEnergy" (pickCard)="chooseEnergy($event)">
   </ptcg-choose-cards-panes>
 </div>
 

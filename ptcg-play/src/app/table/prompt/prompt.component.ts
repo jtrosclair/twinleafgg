@@ -4,6 +4,7 @@ import { Prompt } from 'ptcg-server';
 
 import { GameService } from '../../api/services/game.service';
 import { LocalGameState } from '../../shared/session/session.interface';
+import { getBoardEffectPrompt } from '../board/board-effect-prompt/board-effect-prompt';
 import { ptcgPromptAnimations } from './prompt.animations';
 
 @Component({
@@ -48,7 +49,7 @@ export class PromptComponent implements OnChanges, OnDestroy {
 
     // A reset can arrive while the next prompt's enter callback is queued.
     // Clear it immediately and invalidate that callback before it can reappear.
-    if (!prompt) {
+    if (!prompt || getBoardEffectPrompt(prompt)) {
       this.prompt = undefined;
       this.minimized = false;
       return this.toggle(false);
@@ -101,12 +102,7 @@ export class PromptComponent implements OnChanges, OnDestroy {
     }
   }
 
-  public cannotBeMinimized(): boolean {
-    // Add all prompt types you want to NEVER be minimized here
-    return this.prompt?.type === 'Choose pokemon' || this.prompt?.type === 'WaitPrompt';
-  }
-
   public isFullScreenPrompt(): boolean {
-    return this.prompt?.type === 'Choose pokemon' || this.prompt?.type === 'WaitPrompt' || this.prompt?.type === 'Choose prize' || this.prompt?.type === 'Choose cards';
+    return this.prompt?.type === 'Choose pokemon' || this.prompt?.type === 'WaitPrompt' || this.prompt?.type === 'Choose cards';
   }
 }

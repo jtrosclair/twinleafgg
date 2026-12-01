@@ -1,6 +1,11 @@
 <!-- Move selection overlay out of container -->
 <ptcg-board-selection-overlay [opponentBench]="opponentBench"></ptcg-board-selection-overlay>
 
+<ng-template #pokemonCardArtwork let-cardList let-layout="layout">
+  <ptcg-board-card class="board-card-preview" [class.upside-down]="layout.opponentSide"
+    [previewLayout]="layout" [cardList]="cardList" [isFaceDown]="false"></ptcg-board-card>
+</ng-template>
+
 <dnd-preview [allBackends]="true">
   <ng-template let-type let-item="item">
     <ng-container [ngSwitch]="type">
@@ -27,27 +32,33 @@
       <!-- Top Active -->
       <div class="ptcg-board-row ptcg-board-active">
         <ptcg-board-card [cardList]="topPlayer?.active" [owner]="topPlayer?.id === clientId"
-          (cardClick)="onCardClick($event, topPlayer?.active)" [player]="PlayerType.TOP_PLAYER" [slot]="SlotType.ACTIVE"
+          [style.visibility]="isPromoting(topPlayer) ? 'hidden' : null"
+          (cardClick)="onCardClick($event, topPlayer?.active)"
+          [effectTarget]="effectPrompt?.targetAt(topPlayer?.id === clientId, SlotType.ACTIVE, 0)"
+          (effectClick)="effectPrompt?.choose(topPlayer?.id === clientId, SlotType.ACTIVE, 0)"
+          [player]="PlayerType.TOP_PLAYER" [slot]="SlotType.ACTIVE"
           [index]="0">
         </ptcg-board-card>
       </div>
 
       <!-- Top Bench -->
       <div #opponentBench class="ptcg-board-row ptcg-board-bench" [style.--bench-columns]="benchColumns(topPlayer)"
-        [style.--bench-rows]="benchRows(topPlayer)" aria-label="Opponent's Bench">
+        [style.--bench-rows]="benchRows(topPlayer)" [attr.aria-label]="'TABLE_OPPONENT_BENCH' | translate">
         <ptcg-board-card *ngFor="let slot of topBench
         | slice:0:(topPlayer?.bench.length || defaultBenchSize); index as i" [cardList]="topPlayer?.bench[i]"
           [style.grid-area]="benchSlotArea(topPlayer, i)"
           [style.--bench-row-offset]="benchRowOffset(topPlayer, i)"
           [class.bench-slot-empty]="!topPlayer?.bench[i]?.cards.length"
           [owner]="topPlayer?.id === clientId" (cardClick)="onCardClick($event, topPlayer?.bench[i])"
+          [effectTarget]="effectPrompt?.targetAt(topPlayer?.id === clientId, SlotType.BENCH, i)"
+          (effectClick)="effectPrompt?.choose(topPlayer?.id === clientId, SlotType.BENCH, i)"
           [player]="PlayerType.TOP_PLAYER" [slot]="SlotType.BENCH" [index]="i">
         </ptcg-board-card>
       </div>
 
-      <ptcg-board-zone-button class="opponent-discard" label="Discard"
+      <ptcg-board-zone-button class="opponent-discard" [label]="'TABLE_ZONE_DISCARD' | translate"
         [count]="topPlayer?.discard?.cards?.length || 0" [countBelow]="true" [alignRight]="true"
-        [ariaLabel]="'Opponent discard: ' + (topPlayer?.discard?.cards?.length || 0) + ' cards'"
+        [ariaLabel]="'TABLE_OPPONENT_DISCARD' | translate: { count: (topPlayer?.discard?.cards?.length || 0) }"
         (zoneClick)="onDiscardClick(topPlayer?.discard?.cards[0], topPlayer?.discard)">
       </ptcg-board-zone-button>
 
@@ -62,9 +73,12 @@
         <div class="ptcg-board-drop-target" [dropTarget]="bottomActiveTarget" ptcgDropHighlight="outside"
           [ptcgDropHighlightVisible]="bottomActiveHighlight$ | async">
           <ptcg-board-card
-            [class.draggable]="!gameState.deleted && !gameState.boardReadOnly && bottomPlayer?.id === clientId && bottomPlayer?.active.cards.length > 0"
+            [style.visibility]="isPromoting(bottomPlayer) ? 'hidden' : null"
+            [class.draggable]="!effectPrompt?.pending && !gameState.deleted && !gameState.boardReadOnly && bottomPlayer?.id === clientId && bottomPlayer?.active.cards.length > 0"
             [dragSource]="bottomActive.source" [noHTML5Preview]="true" [cardList]="bottomPlayer?.active"
             [owner]="bottomPlayer?.id === clientId" (cardClick)="onActiveClick($event, bottomPlayer?.active)"
+            [effectTarget]="effectPrompt?.targetAt(bottomPlayer?.id === clientId, SlotType.ACTIVE, 0)"
+            (effectClick)="effectPrompt?.choose(bottomPlayer?.id === clientId, SlotType.ACTIVE, 0)"
             [player]="PlayerType.BOTTOM_PLAYER" [slot]="SlotType.ACTIVE" [index]="0">
           </ptcg-board-card>
         </div>
@@ -73,7 +87,7 @@
       <!-- Bottom Bench -->
       <div class="ptcg-board-row ptcg-board-bench" [style.--bench-columns]="benchColumns(bottomPlayer)"
         [style.--bench-rows]="benchRows(bottomPlayer)" [dropTarget]="benchTarget"
-        ptcgDropHighlight [ptcgDropHighlightVisible]="benchHighlight$ | async" aria-label="Your Bench">
+        ptcgDropHighlight [ptcgDropHighlightVisible]="benchHighlight$ | async" [attr.aria-label]="'TABLE_YOUR_BENCH' | translate">
         <div class="ptcg-board-drop-target" *ngFor="let slot of bottomBench
         | slice:0:(bottomPlayer?.bench.length || defaultBenchSize)" [dropTarget]="bottomBenchTarget[slot.index]"
           [style.grid-area]="benchSlotArea(bottomPlayer, slot.index)"
@@ -81,45 +95,54 @@
           [class.bench-slot-empty]="!bottomPlayer?.bench[slot.index]?.cards.length"
           ptcgDropHighlight="outside" [ptcgDropHighlightVisible]="bottomBenchHighlight$[slot.index] | async">
           <ptcg-board-card
-            [class.draggable]="!gameState.deleted && !gameState.boardReadOnly && bottomPlayer?.id === clientId && bottomPlayer?.bench[slot.index].cards.length > 0"
+            [class.draggable]="!effectPrompt?.pending && !gameState.deleted && !gameState.boardReadOnly && bottomPlayer?.id === clientId && bottomPlayer?.bench[slot.index].cards.length > 0"
             [dragSource]="slot.source" [noHTML5Preview]="true" [cardList]="bottomPlayer?.bench[slot.index]"
             [owner]="bottomPlayer?.id === clientId"
             (cardClick)="onBenchClick($event, bottomPlayer?.bench[slot.index], slot.index)"
+            [effectTarget]="effectPrompt?.targetAt(bottomPlayer?.id === clientId, SlotType.BENCH, slot.index)"
+            (effectClick)="effectPrompt?.choose(bottomPlayer?.id === clientId, SlotType.BENCH, slot.index)"
             [player]="PlayerType.BOTTOM_PLAYER" [slot]="SlotType.BENCH" [index]="slot.index">
           </ptcg-board-card>
         </div>
+        <p *ngIf="phantomPortrait" class="phantom-instruction">
+          <span translate>PROMPT_EFFECT_DISTRIBUTE_INSTRUCTION</span>
+        </p>
       </div>
 
-      <ptcg-board-zone-button class="player-prizes" label="Prizes" [count]="getPrizeCount(bottomPlayer)"
-        [ariaLabel]="'Your prizes: ' + getPrizeCount(bottomPlayer) + ' remaining'"
+      <ptcg-board-zone-button class="player-prizes" [label]="'TABLE_ZONE_PRIZES' | translate" [count]="getPrizeCount(bottomPlayer)"
+        [ariaLabel]="'TABLE_YOUR_PRIZES' | translate: { count: getPrizeCount(bottomPlayer) }"
         (zoneClick)="onPrizesModalClick(bottomPlayer)"></ptcg-board-zone-button>
 
-      <ptcg-board-zone-button class="player-discard" label="Discard"
+      <ptcg-board-zone-button class="player-discard" [label]="'TABLE_ZONE_DISCARD' | translate"
         [count]="bottomPlayer?.discard?.cards?.length || 0" [alignRight]="true"
-        [ariaLabel]="'Your discard: ' + (bottomPlayer?.discard?.cards?.length || 0) + ' cards'"
+        [ariaLabel]="'TABLE_YOUR_DISCARD' | translate: { count: (bottomPlayer?.discard?.cards?.length || 0) }"
         (zoneClick)="onDiscardClick(bottomPlayer?.discard?.cards[0], bottomPlayer?.discard)">
       </ptcg-board-zone-button>
 
+      <button type="button" class="field-zone-button player-end-turn" aria-haspopup="dialog"
+        [disabled]="!canEndTurn" (click)="endTurn.emit()">
+        <span class="field-zone-label">{{ 'TABLE_END_TURN' | translate }}</span>
+      </button>
       <button type="button" class="field-zone-button player-deck-count" aria-haspopup="dialog"
         [disabled]="!bottomPlayer?.deck?.cards?.length"
-        [attr.aria-label]="'Your deck: ' + (bottomPlayer?.deck?.cards?.length || 0) + ' cards'"
+        [attr.aria-label]="'TABLE_YOUR_DECK' | translate: { count: (bottomPlayer?.deck?.cards?.length || 0) }"
         (click)="onDeckClick(bottomPlayer?.deck?.cards[0], bottomPlayer?.deck)">
-        <span class="field-zone-label">Deck</span>
+        <span class="field-zone-label">{{ 'TABLE_ZONE_DECK' | translate }}</span>
         <span class="field-zone-total">{{bottomPlayer?.deck?.cards?.length || 0}}</span>
       </button>
 
     </div>
-    <div class="board-shared-zones" aria-label="Shared stadium and lost zones">
+    <div class="board-shared-zones" [attr.aria-label]="'TABLE_SHARED_ZONES' | translate">
       <button *ngIf="topPlayer?.lostzone?.cards?.length" type="button"
         class="field-zone-button lost-zone-button opponent-lost" aria-haspopup="dialog"
-        [attr.aria-label]="'Opponent lost zone: ' + topPlayer.lostzone.cards.length + ' cards'"
+        [attr.aria-label]="'TABLE_OPPONENT_LOST' | translate: { count: topPlayer.lostzone.cards.length }"
         (click)="onLostZoneClick(topPlayer.lostzone.cards[0], topPlayer.lostzone)">
-        <span class="field-zone-label">Lost</span>
+        <span class="field-zone-label">{{ 'TABLE_ZONE_LOST' | translate }}</span>
         <span class="field-zone-total">{{topPlayer.lostzone.cards.length}}</span>
       </button>
       <div class="shared-stadium-pair" *ngIf="stadiumCard?.cards?.length > 1; else singleStadium">
         <button *ngFor="let stadium of stadiumHalves; let i = index" type="button" class="shared-stadium"
-          aria-haspopup="dialog" [attr.aria-label]="'Shared stadium: ' + stadium.name + (i === 0 ? ', left half' : ', right half')"
+          aria-haspopup="dialog" [attr.aria-label]="(i === 0 ? 'TABLE_SHARED_STADIUM_LEFT' : 'TABLE_SHARED_STADIUM_RIGHT') | translate: { name: stadium.name }"
           (click)="onStadiumClick(stadium)">
           <ptcg-card [card]="stadium" [customArtworkUrl]="stadiumArtwork(stadium)" aria-hidden="true"></ptcg-card>
         </button>
@@ -127,18 +150,18 @@
       <ng-template #singleStadium>
         <button type="button" class="shared-stadium" [class.stadium-empty]="!stadiumCard?.cards?.length"
           [disabled]="!stadiumCard?.cards?.length" aria-haspopup="dialog"
-          [attr.aria-label]="stadiumCard?.cards?.length ? 'Shared stadium: ' + stadiumCard.cards[0].name : 'Empty stadium zone'"
+          [attr.aria-label]="stadiumCard?.cards?.length ? ('TABLE_SHARED_STADIUM' | translate: { name: stadiumCard.cards[0].name }) : ('TABLE_EMPTY_STADIUM' | translate)"
           (click)="onStadiumClick(stadiumCard.cards[0])">
           <ptcg-board-card *ngIf="stadiumCard?.cards?.length; else emptyStadium" class="stadium-card"
             [cardList]="stadiumCard" [owner]="stadiumOwner" aria-hidden="true"></ptcg-board-card>
-          <ng-template #emptyStadium><span>Stadium</span></ng-template>
+          <ng-template #emptyStadium><span>{{ 'TABLE_ZONE_STADIUM' | translate }}</span></ng-template>
         </button>
       </ng-template>
       <button *ngIf="bottomPlayer?.lostzone?.cards?.length" type="button"
         class="field-zone-button lost-zone-button player-lost" aria-haspopup="dialog"
-        [attr.aria-label]="'Your lost zone: ' + bottomPlayer.lostzone.cards.length + ' cards'"
+        [attr.aria-label]="'TABLE_YOUR_LOST' | translate: { count: bottomPlayer.lostzone.cards.length }"
         (click)="onLostZoneClick(bottomPlayer.lostzone.cards[0], bottomPlayer.lostzone)">
-        <span class="field-zone-label">Lost</span>
+        <span class="field-zone-label">{{ 'TABLE_ZONE_LOST' | translate }}</span>
         <span class="field-zone-total">{{bottomPlayer.lostzone.cards.length}}</span>
       </button>
     </div>

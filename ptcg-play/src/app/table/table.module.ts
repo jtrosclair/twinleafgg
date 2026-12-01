@@ -7,6 +7,7 @@ import { TableComponent } from './table.component';
 
 @NgModule({
   declarations: [TableComponent, HandComponent],
-  imports: [BoardModule, PromptModule, SharedModule]
+  imports: [BoardModule, PromptModule, SharedModule],
+  exports: [TableComponent]
 })
 export class TableModule { }

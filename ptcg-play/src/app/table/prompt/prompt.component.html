@@ -9,11 +9,12 @@
   </ng-template>
 </dnd-preview>
 
-<!-- Only show the prompt UI if it's NOT a board overlay prompt and not minimized -->
 <div class="ptcg-prompt">
 
-  <div class="ptcg-prompt-container-wrapper" *ngIf="prompt && !isFullScreenPrompt() && !minimized">
-    <div class="ptcg-prompt-container" [@state]="animationState" (@state.done)="onAnimationEnd($event)">
+  <!-- Keep the active prompt mounted while the player inspects the board. -->
+  <div class="ptcg-prompt-container-wrapper" *ngIf="prompt && !isFullScreenPrompt()" [hidden]="minimized">
+    <section id="ptcg-action-panel" class="ptcg-prompt-container" role="dialog" aria-modal="true" aria-labelledby="ptcg-action-title"
+      [@state]="animationState" (@state.done)="onAnimationEnd($event)">
       <div [ngSwitch]="prompt.type">
         <ptcg-prompt-confirm *ngSwitchCase="'Confirm'" [gameState]="gameState" [prompt]="prompt"></ptcg-prompt-confirm>
         <ptcg-prompt-alert *ngSwitchCase="'Alert'" [gameState]="gameState" [prompt]="prompt"></ptcg-prompt-alert>
@@ -23,6 +24,8 @@
           [prompt]="prompt"></ptcg-prompt-choose-attack>
         <ptcg-prompt-choose-energy *ngSwitchCase="'Choose energy'" [gameState]="gameState"
           [prompt]="prompt"></ptcg-prompt-choose-energy>
+        <ptcg-prompt-choose-prize *ngSwitchCase="'Choose prize'" [gameState]="gameState"
+          [prompt]="prompt"></ptcg-prompt-choose-prize>
         <ptcg-prompt-move-damage *ngSwitchCase="'Move damage'" [gameState]="gameState"
           [prompt]="prompt"></ptcg-prompt-move-damage>
         <ptcg-prompt-move-energy *ngSwitchCase="'Move energy'" [gameState]="gameState"
@@ -44,26 +47,21 @@
           [prompt]="prompt"></ptcg-prompt-select-option>
         <ptcg-prompt-show-mulligan *ngSwitchCase="'Show mulligan'" [gameState]="gameState"
           [prompt]="prompt"></ptcg-prompt-show-mulligan>
-        <div *ngSwitchDefault translate [translateParams]="{type: prompt?.type}">PROMPT_UNKNOWN_TYPE</div>
+        <h2 *ngSwitchDefault id="ptcg-action-title" translate>PROMPT_UNAVAILABLE</h2>
       </div>
-    </div>
+    </section>
   </div>
 
-  <div class="ptcg-minimized-prompt" *ngIf="minimized && prompt?.type !== 'Choose pokemon' && prompt?.type !== 'Choose cards'">
-    <button mat-fab color="primary" (click)="maximize()">
-      <svg class="ptcg-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7.41 15.41 12 10.83l4.59 4.58L18 14l-6-6-6 6z"></path></svg>
-    </button>
-  </div>
+  <button type="button" class="ptcg-minimized-prompt" *ngIf="minimized && prompt && !isFullScreenPrompt()"
+    aria-controls="ptcg-action-panel" aria-expanded="false" (click)="maximize()">
+    <svg class="ptcg-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7.41 15.41 12 10.83l4.59 4.58L18 14l-6-6-6 6z"></path></svg>
+    {{ 'PROMPT_RETURN_TO_SELECTION' | translate }}
+  </button>
 </div>
 
 <!-- Always render the choose-pokemon prompt if it's the current prompt -->
 <ptcg-prompt-choose-pokemon *ngIf="prompt?.type === 'Choose pokemon'" [gameState]="gameState" [prompt]="prompt">
 </ptcg-prompt-choose-pokemon>
-
-<!-- Always render the choose-prize prompt if it's the current prompt and not minimized -->
-<ptcg-prompt-choose-prize *ngIf="prompt?.type === 'Choose prize' && !minimized" [gameState]="gameState"
-  [prompt]="prompt">
-</ptcg-prompt-choose-prize>
 
 <!-- Keep selections and scroll position while inspecting the board. -->
 <ptcg-prompt-choose-cards *ngIf="prompt?.type === 'Choose cards'" #cardSelector [gameState]="gameState"

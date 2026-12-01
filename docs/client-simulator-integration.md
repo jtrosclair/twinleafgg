@@ -99,8 +99,10 @@ be treated as ordinary stable undo points.
 
 PrizeMap sends `appPlatform`, `appVersion`, and `appBuild` ahead of the
 snapshot fragment. The simulator recognizes native hosts by their React
-Native WebView bridge. A native host with a missing or invalid app version
-gets the update notice and its platform's store link before the game starts.
+Native WebView bridge. An iOS native host with a missing or invalid app
+version gets the update notice and App Store link before the game starts.
+Enable the notice for Android after a version-reporting build is publicly
+available on Google Play.
 
 This notice ships inside the verified simulator package and the hosted viewer.
 An older app that uses a bundled or cached simulator must receive the new

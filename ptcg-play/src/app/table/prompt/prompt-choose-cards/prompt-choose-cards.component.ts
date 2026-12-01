@@ -7,7 +7,7 @@ import { Card, ChooseCardsPrompt, SuperType } from 'ptcg-server';
 import { GameService } from '../../../api/services/game.service';
 import { LocalGameState } from '../../../shared/session/session.interface';
 import { CardsBaseService } from '../../../shared/cards/cards-base.service';
-import { handCardKey } from '../../hand/hand-layout';
+import { cardCopyKey } from '../../../shared/cards/card-copy-key';
 import { PromptCardItem, PromptCardStack, SelectorCardType, SelectorDraggedCard } from './prompt-choose-cards.interface';
 import { ptcgPromptAnimations } from '../prompt.animations';
 import { CardSlotRule, cardSlotRules, partialSelectionPrompt } from './card-slot-rules';
@@ -27,6 +27,7 @@ export class PromptChooseCardsComponent implements OnChanges, OnDestroy {
     ? 0 : 100;
 
   public currentTab = 'Valid';
+  public remainingCards = { Valid: 0, All: 0 };
   public promptItems: PromptCardItem[] = [];
   public cardStacks: PromptCardStack[] = [];
   public selectedCards: PromptCardItem[] = [];
@@ -191,15 +192,15 @@ export class PromptChooseCardsComponent implements OnChanges, OnDestroy {
     return 'GAME_MESSAGES.' + this.prompt.message;
   }
 
-  get instructionParams(): { quantity: string; cardType: string } {
-    const count = this.maxCards;
-    const pokemon = this.prompt.filter?.superType === SuperType.POKEMON;
-    const energy = this.prompt.filter?.superType === SuperType.ENERGY;
-    return {
-      quantity: this.prompt.options.min < count ? `up to ${count}` : String(count),
-      cardType: pokemon ? 'Pokémon' : energy ? (count === 1 ? 'Energy card' : 'Energy cards')
-        : (count === 1 ? 'card' : 'cards')
-    };
+  get hasOptionalQuantity(): boolean { return this.prompt.options.min < this.maxCards; }
+
+  get instructionCardType(): string {
+    const type = this.prompt.filter?.superType;
+    if (type === SuperType.POKEMON) { return 'PROMPT_SLOT_POKEMON'; }
+    if (type === SuperType.ENERGY) {
+      return this.maxCards === 1 ? 'PROMPT_ONE_ENERGY_CARD' : 'PROMPT_ENERGY_CARDS';
+    }
+    return this.maxCards === 1 ? 'PROMPT_ONE_CARD' : 'PROMPT_CARDS';
   }
 
   public onTabChange(tab: string, viewport: HTMLElement): void {
@@ -210,12 +211,14 @@ export class PromptChooseCardsComponent implements OnChanges, OnDestroy {
 
   private updateFilteredItems(): void {
     const selected = new Set(this.selectedCards.map(item => item.index));
-    this.promptItems = this.allItems.filter(item => !selected.has(item.index)
-      && (this.currentTab === 'All' || item.isAvailable));
+    const remaining = this.allItems.filter(item => !selected.has(item.index));
+    const valid = remaining.filter(item => item.isAvailable);
+    this.remainingCards = { Valid: valid.length, All: remaining.length };
+    this.promptItems = this.currentTab === 'All' ? remaining : valid;
     const groups = new Map<string, PromptCardItem[]>();
     for (const item of this.promptItems) {
       // Secret cards retain their individual positions without revealing duplicates.
-      const key = item.isSecret ? `hidden-${item.index}` : handCardKey(item.card);
+      const key = item.isSecret ? `hidden-${item.index}` : cardCopyKey(item.card);
       if (!groups.has(key)) { groups.set(key, []); }
       groups.get(key).push(item);
     }
@@ -281,12 +284,8 @@ export class PromptChooseCardsComponent implements OnChanges, OnDestroy {
     this.gameService.resolvePrompt(this.gameState.gameId, this.prompt.id, null);
   }
 
-  public cardName(item: PromptCardItem): string {
-    return item.isSecret ? `Face-down card ${item.index + 1}` : item.card.name;
-  }
-
-  public stackLabel(stack: PromptCardStack): string {
-    return `Inspect ${this.cardName(stack.front)}${stack.copies.length > 1 ? `, ${stack.copies.length} copies remaining` : ''}`;
+  public visibleCardName(item: PromptCardItem): string | undefined {
+    return item.isSecret ? undefined : item.card.name;
   }
 
   public showCardInfo(item: PromptCardItem): void {

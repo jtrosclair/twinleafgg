@@ -1,8 +1,21 @@
+@use '../../../../theme/glass-material' as glass;
+
 @import '../../../../theme/variables.scss';
 
 // ==================== VARIABLES ====================
 $ptcg-max-energy-cards: 8;
 $ptcg-energy-card-offset: 13%;
+
+:host(.board-card-preview) {
+  display: block;
+  position: absolute;
+  inset-block-start: 0;
+  left: 0;
+  transform: scale(var(--board-card-preview-scale, 1));
+  transform-origin: top left;
+
+  .ptcg-board-card { max-width: none; }
+}
 
 // ==================== MAIN COMPONENT STYLES ====================
 .ptcg-board-card {
@@ -11,6 +24,8 @@ $ptcg-energy-card-offset: 13%;
   width: 100%;
   position: relative;
   transition: transform 0.3s ease-in-out, opacity 0.3s ease-in-out;
+
+  &.pokemon-inspector-opening-source { visibility: hidden; }
 
   // ==================== ANIMATION CLASSES ====================
   &.evolution-animation {
@@ -93,12 +108,12 @@ $ptcg-energy-card-offset: 13%;
       left: 0;
       right: 0;
       bottom: 0;
-      border: 4px solid #449058; // Twinleaf green
+      border: 4px solid var(--ptcg-focus);
       border-radius: 4px;
       pointer-events: none;
       z-index: 10;
       opacity: 0.9;
-      box-shadow: 0 0 20px rgba(68, 144, 88, 0.8); // Green glow
+      box-shadow: 0 0 20px var(--ptcg-accent);
     }
   }
 
@@ -222,17 +237,17 @@ $ptcg-energy-card-offset: 13%;
     display: flex;
     align-items: center;
     gap: .2em;
-    padding: .06em .18em .06em .3em;
+    padding: .05em .2em .05em .28em;
     border: 1px solid #c9cdd0;
     border-radius: .3em;
     background: #fff;
     box-shadow: 0 1px 3px rgba(0, 0, 0, .3);
     color: #111;
     font-family: inherit;
-    font-size: clamp(11px, calc(var(--bench-card-size, 69px) * .2), 17px);
+    font-size: clamp(9px, calc(var(--board-card-ui-width, 69px) * .155), 23px);
     font-weight: 800;
     font-variant-numeric: tabular-nums;
-    line-height: 1.05;
+    line-height: 1;
     white-space: nowrap;
     pointer-events: none;
 
@@ -273,27 +288,9 @@ $ptcg-energy-card-offset: 13%;
     top: 17%;
     right: -3%;
     z-index: 2;
-    width: 24px;
-    height: 24px;
-    border-radius: 50%;
-    background: radial-gradient(circle, #ffeb3b 0%, #ff9800 50%, #ff5722 100%);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3);
-    border: 1px solid #fff;
-
-    // Number styling
-    color: #fff;
-    font-weight: bold;
-    font-size: 10px;
-    text-shadow: -0.5px -0.5px 0 #000,
-      0.5px -0.5px 0 #000,
-      -0.5px 0.5px 0 #000,
-      0.5px 0.5px 0 #000;
-    line-height: 1;
-    font-family: 'Arial Black',
-      sans-serif;
+    inline-size: 25%;
+    min-inline-size: 13px;
+    font-size: clamp(8px, calc(var(--board-card-ui-width, 69px) * .115), 18px);
   }
 
   // ==================== ABILITY USED INDICATOR ====================
@@ -683,14 +680,14 @@ $ptcg-energy-card-offset: 13%;
     left: -5px;
     top: 20%;
     z-index: 2;
-    width: 33px;
+    width: min(33px, 55%);
     height: auto;
   }
 
   .ptcg-tool-cards .tool-overlap {
     position: absolute;
     left: 0;
-    width: 33px;
+    width: 100%;
     height: auto;
     margin: 0;
     box-shadow: none;
@@ -779,5 +776,42 @@ $ptcg-energy-card-offset: 13%;
   100% {
     transform: translate(0, 0) scale(1);
     z-index: 1;
+  }
+}
+
+.effect-target {
+  position: absolute;
+  inset: 0;
+  z-index: 70;
+  padding: 0;
+  border: 2px dashed var(--ptcg-focus);
+  border-radius: $card-border-radius;
+  background: transparent;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+
+  &:hover, &:active, &.effect-target-selected, &.effect-target-over { border-style: solid; }
+  &:focus-visible { @include glass.focus; }
+  &:hover, &.effect-target-selected { box-shadow: 0 0 0 1px var(--ptcg-focus); }
+  &.effect-target-over {
+    box-shadow: 0 0 0 2px var(--ptcg-focus), inset 0 0 0 1px var(--ptcg-focus);
+    background-color: color-mix(in srgb, var(--ptcg-focus) 16%, transparent);
+  }
+}
+
+.effect-marker { pointer-events: none; }
+
+.ptcg-board-card .ptcg-card-damage.preview-damage {
+  z-index: 71;
+  border-color: var(--ptcg-focus);
+}
+
+@media (max-width: 650px) and (orientation: portrait) {
+  :host-context(.phantom-playmat) .ptcg-board-card { max-width: none; }
+
+  :host-context(.phantom-playmat) .effect-target:not(.effect-target-over) {
+    border-style: solid;
+    box-shadow: inset 0 0 0 1px var(--ptcg-focus), 0 0 8px var(--ptcg-accent-soft);
   }
 }

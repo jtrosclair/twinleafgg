@@ -4,6 +4,7 @@ import { TranslateService } from '@ngx-translate/core';
 
 import { GameService } from '../../../api/services/game.service';
 import { LocalGameState } from '../../../shared/session/session.interface';
+import { gameOptionLabel } from '../../../shared/services/game-copy';
 
 @Component({
   selector: 'ptcg-prompt-select',
@@ -15,9 +16,7 @@ export class PromptSelectComponent {
   @Input() set prompt(prompt: SelectPrompt) {
     this.promptId = prompt.id;
     this.message = prompt.message;
-    this.options = prompt.values.map(value => {
-      return this.translate.instant(value);
-    });
+    this.options = prompt.values.map(value => gameOptionLabel(this.translate, value, this.message));
     this.allowCancel = prompt.options.allowCancel;
     this.result = prompt.options.defaultValue;
   }

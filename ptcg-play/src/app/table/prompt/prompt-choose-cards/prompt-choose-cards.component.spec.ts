@@ -138,7 +138,7 @@ describe('card selector', () => {
     expect(component.cardStacks.length).toBe(2);
     expect(component.cardStacks.every(stack => stack.copies.length === 1)).toBe(true);
     expect(component.showTabs).toBe(false);
-    expect(component.cardName(component.promptItems[0])).toBe('Face-down card 1');
+    expect(component.visibleCardName(component.promptItems[0])).toBeUndefined();
     component.showCardInfo(component.promptItems[0]);
     expect(showCardInfo).toHaveBeenCalledWith({ card: component.promptItems[0].card, facedown: true });
   });
@@ -196,7 +196,7 @@ describe('card selector', () => {
     const trainers = [TrainerType.ITEM, TrainerType.TOOL, TrainerType.SUPPORTER, TrainerType.STADIUM, TrainerType.ITEM]
       .map(trainerType => Object.assign(new Trainer(), { trainerType }));
     load(trainers, { min: 0, max: 4, maxItems: 1, maxTools: 1, maxSupporters: 1, maxStadiums: 1 });
-    expect(component.slotRules.map(rule => rule.label)).toEqual(['Item', 'Pokémon Tool', 'Supporter', 'Stadium']);
+    expect(component.slotRules.map(rule => rule.label)).toEqual(['CARDS_ITEM', 'CARDS_POKEMON_TOOL', 'CARDS_SUPPORTER', 'CARDS_STADIUM']);
     expect(component.isInvalid).toBe(false);
     expect(component.prompt.options.min).toBe(0);
     const item = beginDrag(0);
@@ -231,7 +231,7 @@ describe('card selector', () => {
   it('omits unavailable Secret Box categories and allows an empty optional result', () => {
     load([new Trainer(), Object.assign(new Trainer(), { trainerType: TrainerType.TOOL })],
       { min: 0, max: 2, maxItems: 1, maxTools: 1, maxSupporters: 0, maxStadiums: 0 });
-    expect(component.slotRules.map(rule => rule.label)).toEqual(['Item', 'Pokémon Tool']);
+    expect(component.slotRules.map(rule => rule.label)).toEqual(['CARDS_ITEM', 'CARDS_POKEMON_TOOL']);
     component.confirm();
     expect(resolvePrompt).toHaveBeenCalledWith(4, component.prompt.id, []);
   });
@@ -239,7 +239,7 @@ describe('card selector', () => {
   it('labels unrestricted and restricted discards and enforces filters before reaching the minimum', () => {
     load([new Pokemon(), new Trainer()], { min: 2 });
     component.prompt.message = GameMessage.CHOOSE_CARD_TO_DISCARD;
-    expect(component.slotRules.map(rule => rule.label)).toEqual(['any', 'any']);
+    expect(component.slotRules.map(rule => rule.label)).toEqual(['PROMPT_SLOT_ANY', 'PROMPT_SLOT_ANY']);
     component.selectCard(component.promptItems[0]);
     expect(component.selectedCards.length).toBe(1);
     expect(component.isInvalid).toBe(true);
@@ -249,22 +249,22 @@ describe('card selector', () => {
     load([basic, special, new Pokemon()], { min: 1, max: 1 },
       { superType: SuperType.ENERGY, energyType: EnergyType.BASIC });
     component.prompt.message = GameMessage.CHOOSE_ENERGY_TO_DISCARD;
-    expect(component.slotRules[0].label).toBe('Basic Energy');
+    expect(component.slotRules[0].label).toBe('CARDS_BASIC_ENERGY');
     component.onTabChange('All', { scrollLeft: 0 } as HTMLElement);
     expect(component.canDropCard(beginDrag(1), true, 0)).toBe(false);
     endDrag();
     component.dropCard(beginDrag(0), true, 0);
     expect(component.isInvalid).toBe(false);
     load([new Pokemon()], { max: 1 }, { superType: SuperType.POKEMON, stage: Stage.BASIC });
-    expect(component.slotRules[0].label).toBe('Basic Pokémon');
+    expect(component.slotRules[0].label).toBe('PROMPT_SLOT_BASIC_POKEMON');
     load([new Trainer()], { max: 1 }, { trainerType: TrainerType.SUPPORTER });
-    expect(component.slotRules[0].label).toBe('Supporter');
+    expect(component.slotRules[0].label).toBe('CARDS_SUPPORTER');
   });
 
   it('splits independent supertype limits without forcing every slot to be filled', () => {
     load([new Pokemon(), new Energy(), new Trainer()],
       { min: 0, max: 3, maxPokemons: 1, maxEnergies: 1, maxTrainers: 1 });
-    expect(component.slotRules.map(rule => rule.label)).toEqual(['Pokémon', 'Energy', 'Trainer']);
+    expect(component.slotRules.map(rule => rule.label)).toEqual(['PROMPT_SLOT_POKEMON', 'PROMPT_SLOT_ENERGY', 'PROMPT_SLOT_TRAINER']);
     component.selectCard(component.promptItems[1]);
     expect(component.slotCards[1].index).toBe(1);
     expect(component.isInvalid).toBe(false);
@@ -274,7 +274,7 @@ describe('card selector', () => {
     const basic = Object.assign(new Pokemon(), { stage: Stage.BASIC, cardType: CardType.FIRE });
     const evolution = Object.assign(new Pokemon(), { stage: Stage.STAGE_1 });
     load([basic, evolution], { maxBasics: 2, maxEvolutions: 1, max: 3 }, { superType: SuperType.POKEMON });
-    expect(component.slotRules.map(rule => rule.label)).toEqual(['Pokémon', 'Pokémon', 'Pokémon']);
+    expect(component.slotRules.map(rule => rule.label)).toEqual(['PROMPT_SLOT_POKEMON', 'PROMPT_SLOT_POKEMON', 'PROMPT_SLOT_POKEMON']);
     component.selectCard(component.promptItems[0]);
     expect(component.canSelect(component.promptItems[0])).toBe(false);
     load([basic, Object.assign(new Pokemon(), { cardType: CardType.FIRE }),

@@ -23,17 +23,15 @@ export class PromptMoveEnergyComponent implements OnChanges {
 
   public pokemonData: PokemonData;
   public selectedItem: PokemonItem | undefined;
+  public sourceEnergy: Card[] = [];
   public allowedCancel: boolean;
   public promptId: number;
   public message: string;
   public filter: FilterType;
   public isInvalid = false;
+  public selectedEnergy: Card | undefined;
   public blocked: number[] = [];
   public results: MoveEnergyResult[] = [];
-  public dragSpec = {
-    beginDrag: (item: Card) => ({ card: item }),
-    canDrag: () => true
-  };
 
   private min: number;
   private max: number | undefined;
@@ -76,37 +74,7 @@ export class PromptMoveEnergyComponent implements OnChanges {
     return MoveEnergyPrompt.sourceCards(source).indexOf(result.card);
   }
 
-  public dropSpec = {
-    drop: (item: PokemonItem, monitor) => {
-      const draggedCard = monitor.getItem().card;
-      this.onCardDrop([item, draggedCard]);
-    },
-    canDrop: (item: PokemonItem) => {
-      return !this.pokemonData.matchesTarget(item, this.blockedTo);
-    }
-  };
-
-  // Add collect functions
-  public dragCollect = (connect, monitor) => ({
-    connectDragSource: connect.dragSource(),
-    isDragging: monitor.isDragging()
-  });
-
-  public dropCollect = (connect, monitor) => ({
-    connectDropTarget: connect.dropTarget(),
-    isOver: monitor.isOver(),
-    canDrop: monitor.canDrop()
-  });
-
-  // Pass the drag configuration to choose-cards-panes
-  public getCardsPanesConfig() {
-    return {
-      dragEnabled: true,
-      dragType: 'ENERGY_CARD'
-    };
-  }
-
-  public getSelectedCards(): Card[] {
+  private getSelectedCards(): Card[] {
     if (!this.selectedItem) {
       return [];
     }
@@ -118,18 +86,33 @@ export class PromptMoveEnergyComponent implements OnChanges {
     return cardList.energies.cards;
   }
 
+  public chooseEnergy(card: Card) {
+    this.selectedEnergy = this.selectedEnergy === card ? undefined : card;
+  }
+
   public onCardClick(item: PokemonItem) {
+    if (this.gameState.deleted) {
+      return;
+    }
+    if (this.selectedEnergy) {
+      if (item === this.selectedItem) {
+        this.selectedEnergy = undefined;
+      } else {
+        this.onCardDrop([item, this.selectedEnergy]);
+      }
+      return;
+    }
     if (this.pokemonData.matchesTarget(item, this.blockedFrom)) {
       return;
     }
     this.pokemonData.unselectAll();
     item.selected = true;
     this.selectedItem = item;
-    this.blocked = this.buildBlocked(item);
+    this.updateSourceEnergy();
   }
 
   public onCardDrop([item, card]: [PokemonItem, Card]) {
-    if (item === this.selectedItem) {
+    if (this.gameState.deleted || !this.selectedItem || item === this.selectedItem || this.blockedCardList.includes(card)) {
       return;
     }
     if (this.pokemonData.matchesTarget(item, this.blockedTo)) {
@@ -151,14 +134,18 @@ export class PromptMoveEnergyComponent implements OnChanges {
     };
     this.moveCard(result.from, result.to, card);
     this.appendMoveResult(result);
+    this.updateSourceEnergy();
+    this.selectedEnergy = undefined;
     this.updateIsInvalid(this.results);
   }
 
   public reset() {
+    this.selectedEnergy = undefined;
     this.results.forEach(r => {
       this.moveCard(r.to, r.from, r.card);
     });
     this.results = [];
+    this.updateSourceEnergy();
     this.updateIsInvalid(this.results);
   }
 
@@ -242,16 +229,9 @@ export class PromptMoveEnergyComponent implements OnChanges {
     this.isInvalid = isInvalid;
   }
 
-  private buildBlocked(item: PokemonItem) {
-    const blocked: number[] = [];
-    // PokemonItem.cardList is always PokemonCardList
-    const cardList = item.cardList as PokemonCardList;
-    cardList.energies.cards.forEach((c, index) => {
-      if (this.blockedCardList.includes(c)) {
-        blocked.push(index);
-      }
-    });
-    return blocked;
+  private updateSourceEnergy() {
+    this.sourceEnergy = this.getSelectedCards();
+    this.blocked = this.sourceEnergy.flatMap((card, index) => this.blockedCardList.includes(card) ? [index] : []);
   }
 
   private buildBlockedCardList(
@@ -269,13 +249,11 @@ export class PromptMoveEnergyComponent implements OnChanges {
         });
 
         if (blockedItem !== undefined) {
-          blockedItem.blocked.forEach(b => {
-            // Check energyCards first for PokemonCardList
-            if (item.cardList instanceof PokemonCardList && b < item.cardList.energies.cards?.length) {
-              cards.push(item.cardList.energies[b]);
-            } else if (b < item.cardList.cards.length) {
-              cards.push(item.cardList.cards[b]);
-            }
+          const list = item.cardList;
+          const source = this.prompt.options.validateTransfers ? MoveEnergyPrompt.sourceCards(list) : list.cards;
+          blockedItem.blocked.forEach(index => {
+            const card = source[index];
+            if (card) cards.push(card);
           });
         }
 

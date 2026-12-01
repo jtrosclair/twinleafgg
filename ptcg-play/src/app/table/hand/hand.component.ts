@@ -90,29 +90,34 @@ export class HandComponent implements OnChanges {
 
   public showCardInfo(card: Card) {
     const facedown = this.isFaceDown;
-    this.cardsBaseService.showCardInfo({ card, facedown, cardList: this.player?.hand });
+    this.cardsBaseService.showCardInfo({ card, facedown, cardList: this.player?.hand, presentation: 'hand' });
   }
 
-  public onCardClick(card: Card, index: number) {
+  public onCardClick(card: Card) {
     if (this.dragging || Date.now() < this.suppressClickUntil) { return; }
-    if (!this.isOwner || this.isDeleted || this.gameState.boardReadOnly) {
+    if (!this.isOwner || this.isDeleted || this.gameState.boardReadOnly || this.gameState.promptMinimized) {
       return this.showCardInfo(card);
     }
 
-    const gameId = this.gameState.gameId;
-    const options = { enableAbility: { useFromHand: true }, enableAttack: false };
-    this.cardsBaseService.showCardInfo({ card, options, facedown: this.isFaceDown, cardList: this.player.hand })
+    const game = this.gameState;
+    const hand = this.player.hand;
+    const getHandAbilities = (selected: Card, names: string[]) => {
+      if (!names.length || this.gameState !== game) return [];
+      const index = hand.cards.indexOf(selected);
+      if (index < 0) return [];
+      const target = { player: PlayerType.BOTTOM_PLAYER, slot: SlotType.HAND, index };
+      return this.gameService.getPokemonActions(game.gameId, target, [], names).abilities;
+    };
+    this.cardsBaseService.showCardInfo({ card, facedown: this.isFaceDown, presentation: 'hand', getHandAbilities, cardList: hand })
       .then(result => {
-        if (!result || this.gameState.gameId !== gameId) {
+        if (!result?.ability || this.gameState !== game) {
           return;
         }
-        if (result.ability) {
-          const selected = result.card || card;
-          const currentIndex = this.player.hand.cards.findIndex(item => item.id === selected.id);
-          if (currentIndex === -1) { return; }
-          const target: CardTarget = { player: PlayerType.BOTTOM_PLAYER, slot: SlotType.HAND, index: currentIndex };
-          this.gameService.ability(gameId, result.ability, target);
-        }
+        const selected = result.card || card;
+        const currentIndex = this.player.hand.cards.findIndex(item => item.id === selected.id);
+        if (currentIndex === -1) { return; }
+        const target: CardTarget = { player: PlayerType.BOTTOM_PLAYER, slot: SlotType.HAND, index: currentIndex };
+        this.gameService.ability(game.gameId, result.ability, target);
       });
   }
 
@@ -147,11 +152,6 @@ export class HandComponent implements OnChanges {
     const distance = event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? viewport.clientWidth : 1);
     viewport.scrollLeft += distance;
     event.preventDefault();
-  }
-
-  public cardLabel(stack: HandStack): string {
-    if (this.isFaceDown) { return 'Face-down card'; }
-    return `${stack.card.name}${stack.copies.length > 1 ? `, ${stack.copies.length} copies` : ''}${stack.playable ? ', playable' : ''}`;
   }
 
   private buildHandList(cards: CardList): HandItem[] {

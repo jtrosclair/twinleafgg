@@ -3,7 +3,6 @@
 
 @mixin ptcg-cards-theme($theme) {
   $primary: map-get($theme, primary);
-  $ptcg: map-get($theme, ptcg);
   $background: map-get($theme, background);
   $foreground: map-get($theme, foreground);
 
@@ -11,8 +10,6 @@
   $ptcg-card-placeholder-border-color: mat.get-color-from-palette($foreground, divider);
   $cards-drop-highlight-shadow: 0 0 map-get($padding, normal) mat.get-color-from-palette($primary, A100);
 
-  $ptcg-card-info-title-background: mat.get-color-from-palette($background, app-bar);
-  $ptcg-card-info-subtitle-background: mat.get-color-from-palette($background, focused-button);
   $ptcg-card-list-pane-background: mat.get-color-from-palette($background, app-bar);
 
   .ptcg-drop-highlight-visible {
@@ -24,21 +21,12 @@
   }
 
   ptcg-card-info-pane {
-    .title {
-      background-color: $ptcg-card-info-title-background;
-    }
-
-    .subtitle,
-    .stats {
-      background-color: $ptcg-card-info-subtitle-background;
-    }
-
     .power-type .ability {
-      color: mat.get-color-from-palette($ptcg, ability);
+      color: var(--ptcg-danger);
     }
 
     .power-type .poke-body {
-      color: mat.get-color-from-palette($ptcg, poke-body);
+      color: var(--ptcg-success);
     }
   }
 

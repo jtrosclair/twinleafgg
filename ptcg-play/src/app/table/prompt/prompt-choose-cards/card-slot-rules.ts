@@ -10,16 +10,19 @@ function filterRule(filter: ChooseCardsPrompt['filter']): CardSlotRule {
   // Some older prompts provide only a subtype rather than its supertype.
   const superType = type.superType ?? (type.trainerType !== undefined ? SuperType.TRAINER
     : type.energyType !== undefined ? SuperType.ENERGY : type.stage !== undefined ? SuperType.POKEMON : undefined);
-  let label = 'any';
+  let label = 'PROMPT_SLOT_ANY';
   if (superType === SuperType.POKEMON) {
-    const stage = { [Stage.BASIC]: 'Basic', [Stage.STAGE_1]: 'Stage 1', [Stage.STAGE_2]: 'Stage 2' }[type.stage];
-    label = stage ? `${stage} Pokémon` : 'Pokémon';
+    label = {
+      [Stage.BASIC]: 'PROMPT_SLOT_BASIC_POKEMON',
+      [Stage.STAGE_1]: 'PROMPT_SLOT_STAGE_ONE',
+      [Stage.STAGE_2]: 'PROMPT_SLOT_STAGE_TWO',
+    }[type.stage] || 'PROMPT_SLOT_POKEMON';
   } else if (superType === SuperType.ENERGY) {
-    label = type.energyType === EnergyType.BASIC ? 'Basic Energy'
-      : type.energyType === EnergyType.SPECIAL ? 'Special Energy' : 'Energy';
+    label = type.energyType === EnergyType.BASIC ? 'CARDS_BASIC_ENERGY'
+      : type.energyType === EnergyType.SPECIAL ? 'CARDS_SPECIAL_ENERGY' : 'PROMPT_SLOT_ENERGY';
   } else if (superType === SuperType.TRAINER) {
-    label = { [TrainerType.ITEM]: 'Item', [TrainerType.TOOL]: 'Pokémon Tool',
-      [TrainerType.SUPPORTER]: 'Supporter', [TrainerType.STADIUM]: 'Stadium' }[type.trainerType] || 'Trainer';
+    label = { [TrainerType.ITEM]: 'CARDS_ITEM', [TrainerType.TOOL]: 'CARDS_POKEMON_TOOL',
+      [TrainerType.SUPPORTER]: 'CARDS_SUPPORTER', [TrainerType.STADIUM]: 'CARDS_STADIUM' }[type.trainerType] || 'PROMPT_SLOT_TRAINER';
   }
   return { label, accepts: card => Object.keys(filter).every(key => type[key] === (card as any)[key]) };
 }

@@ -1,8 +1,7 @@
 import { Component, Input, OnChanges } from '@angular/core';
 import {
-  Card, AttachEnergyPrompt, AttachEnergyOptions,
-  PokemonCardList,
-  SuperType
+  Card, AttachEnergyPrompt,
+  PokemonCardList
 } from 'ptcg-server';
 
 import { GameService } from '../../../api/services/game.service';
@@ -30,14 +29,10 @@ export class PromptAttachEnergyComponent implements OnChanges {
   public message: string;
   public cardListCards: Card[];
   public isInvalid = false;
+  public selectedEnergy: Card | undefined;
   public results: AttachEnergyResult[] = [];
-  private options: Partial<AttachEnergyOptions> = {};
   private initialCards: Card[];
   private selectableCards: Card[];
-  public dragSpec = {
-    beginDrag: (item: Card) => ({ card: item }),
-    canDrag: () => true
-  };
 
   constructor(
     private gameService: GameService
@@ -65,37 +60,20 @@ export class PromptAttachEnergyComponent implements OnChanges {
   }
 
 
-  public dropSpec = {
-    drop: (item: PokemonItem, monitor) => {
-      const draggedCard = monitor.getItem().card;
-      this.onCardDrop([item, draggedCard]);
-    },
-    canDrop: (item: PokemonItem) => {
-      return !this.pokemonData.matchesTarget(item, this.options.blockedTo);
+  public chooseEnergy(card: Card) {
+    this.selectedEnergy = this.selectedEnergy === card ? undefined : card;
+  }
+
+  public chooseDestination(item: PokemonItem) {
+    if (this.selectedEnergy) {
+      this.onCardDrop([item, this.selectedEnergy]);
     }
-  };
-
-  // Add collect functions
-  public dragCollect = (connect, monitor) => ({
-    connectDragSource: connect.dragSource(),
-    isDragging: monitor.isDragging()
-  });
-
-  public dropCollect = (connect, monitor) => ({
-    connectDropTarget: connect.dropTarget(),
-    isOver: monitor.isOver(),
-    canDrop: monitor.canDrop()
-  });
-
-  // Pass the drag configuration to choose-cards-panes
-  public getCardsPanesConfig() {
-    return {
-      dragEnabled: true,
-      dragType: 'ENERGY_CARD'
-    };
   }
 
   public onCardDrop([item, card]: [PokemonItem, Card]) {
+    if (this.gameState.deleted) {
+      return;
+    }
     const index = this.cardListCards.indexOf(card);
     if (index === -1) {
       return;
@@ -108,30 +86,12 @@ export class PromptAttachEnergyComponent implements OnChanges {
     if (!this.prompt.validateAssignments(assignments)) return;
     this.moveCard(result.to, card);
     this.results.push(result);
+    this.selectedEnergy = undefined;
     this.updateIsInvalid(this.results);
   }
 
-  public onChange(result: number[]) {
-    const cards = this.cardListCards;
-    this.cardListCards = result.map(index => cards[index]);
-
-    // Fixed sort comparator with stable comparison logic
-    this.cardListCards.sort((a, b) => {
-      // First compare by superType
-      if (a.superType !== b.superType) {
-        // Energy cards always come first
-        if (a.superType === SuperType.ENERGY) return -1;
-        if (b.superType === SuperType.ENERGY) return 1;
-        // Otherwise sort by superType value
-        return a.superType - b.superType;
-      }
-
-      // If same superType, sort by name
-      return a.name.localeCompare(b.name);
-    });
-  }
-
   public reset() {
+    this.selectedEnergy = undefined;
     this.results.forEach(r => {
       const item = r.to;
       const isPokemon = item.cardList instanceof PokemonCardList;
@@ -200,7 +160,6 @@ export class PromptAttachEnergyComponent implements OnChanges {
       this.message = prompt.message;
       this.promptId = prompt.id;
       this.results = [];
-      this.options = prompt.options;
       this.updateIsInvalid(this.results);
     }
   }

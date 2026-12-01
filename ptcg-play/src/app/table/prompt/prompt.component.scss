@@ -1,45 +1,107 @@
+@use '../../../theme/glass-material' as glass;
 @import '../../../theme/variables.scss';
 
-.ptcg-prompt-overlay {
-  will-change: opacity, visibility;
-  bottom: 0;
-  display: none;
-  left: 0;
-  opacity: 0;
-  position: absolute;
-  right: 0;
-  top: 0;
-
-  &.active {
-    display: block;
-    opacity: .6;
-  }
-}
-
 .ptcg-prompt-container-wrapper {
-  align-items: center;
-  bottom: 0;
-  display: flex;
-  left: 0;
-  justify-content: center;
-  overflow: hidden;
+  --prompt-gutter: clamp(8px, 3vw, 24px);
   position: absolute;
-  right: 0;
-  top: 0;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: max(var(--prompt-gutter), env(safe-area-inset-top, 0px))
+    max(var(--prompt-gutter), env(safe-area-inset-right, 0px))
+    max(var(--prompt-gutter), env(safe-area-inset-bottom, 0px))
+    max(var(--prompt-gutter), env(safe-area-inset-left, 0px));
+  overflow: hidden;
+  background: var(--ptcg-glass-scrim);
   // Above board badges and animated cards, within the table stacking context.
   z-index: 2000;
+
+  &[hidden] { display: none; }
 }
 
 .ptcg-prompt-container {
-  display: block;
-  margin: 0 auto;
-  max-width: calc(100% - 2 * #{map-get($padding, normal)});
-  padding: $ptcg-prompt-padding;
-  border-radius: $ptcg-prompt-border-radius;
-  box-sizing: border-box;
-  overflow: hidden;
-  outline: 0;
-  position: absolute;
+  --prompt-inset: clamp(12px, 3vw, 20px);
+  position: relative;
+  max-width: min(100%, 720px);
+  max-height: 100%;
+  min-width: min(100%, 280px);
+  border: 1px solid var(--ptcg-border);
+  border-radius: var(--ptcg-radius-group);
+  background: var(--ptcg-surface);
+  box-shadow: var(--ptcg-glass-shadow);
+  color: var(--ptcg-text);
+  overflow: auto;
+  overscroll-behavior: contain;
+
+  // Keep this surface solid so fixed card previews remain viewport-anchored.
+  .ptcg-prompt-title, .ptcg-prompt-actions {
+    position: sticky;
+    z-index: 2;
+    margin: 0;
+    padding-inline: var(--prompt-inset);
+    background: var(--ptcg-surface);
+  }
+
+  .ptcg-prompt-title {
+    top: 0;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 52px;
+    padding-block: 4px;
+    border-bottom: 1px solid var(--ptcg-border);
+
+    h2 {
+      margin: 0;
+      font-size: clamp(17px, 3vw, 22px);
+      line-height: 1.25;
+      overflow-wrap: anywhere;
+    }
+
+    .mat-icon-button {
+      flex: 0 0 44px;
+      width: 44px;
+      height: 44px;
+      line-height: 44px;
+      color: var(--ptcg-text-secondary);
+    }
+  }
+
+  .ptcg-prompt-content {
+    position: relative;
+    z-index: 0;
+    padding: 12px var(--prompt-inset);
+
+    > p {
+      margin: 0 0 12px;
+      color: var(--ptcg-text-secondary);
+      font-size: 14px;
+      line-height: 1.5;
+      overflow-wrap: anywhere;
+    }
+
+    > p:last-child { margin: 0; }
+  }
+
+  .ptcg-prompt-actions {
+    bottom: 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+    justify-content: flex-end;
+    padding-block: 8px;
+    border-top: 1px solid var(--ptcg-border);
+
+    button {
+      min-height: 44px;
+      margin: 0;
+      max-width: 100%;
+      white-space: normal;
+      line-height: 1.3;
+    }
+  }
 }
 
 .ptcg-prompt-card-preview {
@@ -48,58 +110,40 @@
 }
 
 // The DnD library defaults to z-index: 100, below the prompt at 2000.
-// Keep the dragged card visible without intercepting the Pokémon drop target.
 ptcg-prompt .ptcg-prompt-drag-layer dnd-preview-renderer {
   z-index: 2100;
   pointer-events: none;
 }
 
-.ptcg-prompt-title {
-  margin: 0 0 map-get($padding, normal);
-  display: flex;
-}
-
-.ptcg-prompt-title>h2 {
-  align-self: center;
-}
-
-.ptcg-prompt-content {
-  display: block;
-  margin: 0 $ptcg-prompt-padding * -1;
-  padding: 0 $ptcg-prompt-padding;
-  max-height: $ptcg-prompt-max-height;
-  overflow: auto;
-  -webkit-overflow-scrolling: touch;
-}
-
-.ptcg-damage-prompt-content {
-  display: block;
-  margin: 0 $ptcg-prompt-padding * -1;
-  padding: 0 $ptcg-prompt-padding;
-  max-height: 30%;
-  overflow: auto;
-  -webkit-overflow-scrolling: touch;
-}
-
-.ptcg-prompt-actions {
-  padding: 8px 0;
-  display: flex;
-  flex-wrap: wrap;
-  min-height: 52px;
-  align-items: center;
-  justify-content: flex-end;
-
-
-
-  .mat-button-base+.mat-button-base,
-  .mat-mdc-button-base+.mat-mdc-button-base {
-    margin-left: $ptcg-prompt-button-margin;
-  }
-}
-
 .ptcg-minimized-prompt {
-  bottom: map-get($padding, large);
-  left: map-get($padding, large);
+  @include glass.surface;
+  top: max(32px, env(safe-area-inset-top, 0px));
+  left: max(12px, env(safe-area-inset-left, 0px));
   position: absolute;
   z-index: 2000;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 44px;
+  padding: 4px 12px 4px 8px;
+  border-radius: var(--ptcg-radius-pill);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+
+  &:hover { background-color: var(--ptcg-surface-raised); }
+  &:active { background-color: var(--ptcg-surface-muted); }
+  &:focus-visible { @include glass.focus; }
+}
+
+@media (max-width: 600px) {
+  .ptcg-prompt-container-wrapper { align-items: flex-end; }
+  .ptcg-prompt-container { width: 100%; }
+}
+
+@media (max-height: 500px) {
+  .ptcg-prompt-container .ptcg-prompt-title { min-height: 44px; }
+  .ptcg-prompt-container .ptcg-prompt-content { padding-block: 8px; }
+  .ptcg-prompt-container .ptcg-prompt-actions { padding-block: 4px; }
 }

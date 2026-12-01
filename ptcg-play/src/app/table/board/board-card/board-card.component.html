@@ -74,8 +74,8 @@
     </span>
   </div>
 
-  <div class="ptcg-card-damage" *ngIf="damage > 0">
-    {{ damage }}
+  <div class="ptcg-card-damage ptcg-damage-counter" *ngIf="displayedDamage > 0" [class.preview-damage]="effectTarget?.delta || damageAdjustment">
+    {{ displayedDamage }}
   </div>
 
   <!-- <div class="ptcg-special-conditions" *ngIf="specialConditions.length > 0">
@@ -124,6 +124,13 @@
 
   </ng-container>
 
+  <button *ngIf="effectTarget?.selectable && !isFaceDown" type="button" class="effect-target"
+    [class.effect-target-selected]="effectTarget.selected"
+    [class.effect-target-over]="effectTarget.over | async" [dropTarget]="effectTarget.dropTarget"
+    [attr.aria-label]="'PROMPT_EFFECT_POKEMON_TARGET' | translate: { name: mainCard?.name }"
+    (click)="effectClick.emit()"></button>
+  <span *ngIf="effectTarget?.selected && !effectTarget.selectable" class="effect-target effect-target-selected effect-marker"
+    aria-hidden="true"></span>
   <div class="ptcg-card-counts" *ngIf="showCardCount && cardCount > 0">
     <ptcg-badge>
       {{ 'TABLE_CARDS_COUNT' | translate: { count: cardCount } }}

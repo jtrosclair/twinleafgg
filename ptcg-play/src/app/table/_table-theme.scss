@@ -48,7 +48,8 @@
 
   ptcg-player-bar {
     .ptcg-player-bar.active {
-      background-color: #449058;
+      background-color: var(--ptcg-accent);
+      color: var(--ptcg-accent-contrast);
 
       &:before {
         background-color: #2D3748;

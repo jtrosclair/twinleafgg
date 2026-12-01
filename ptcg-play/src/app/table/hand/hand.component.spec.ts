@@ -1,6 +1,7 @@
 import { Card, EnergyCard, EnergyType, GamePhase, Player, PlayerType, PokemonCard,
   SlotType, State, TrainerCard, TrainerType } from 'ptcg-server';
-import { buildHandStacks, handCardKey } from './hand-layout';
+import { cardCopyKey } from '../../shared/cards/card-copy-key';
+import { buildHandStacks } from './hand-layout';
 import { HandComponent } from './hand.component';
 
 class TestPokemon extends PokemonCard {
@@ -65,7 +66,7 @@ describe('stacked hand', () => {
     }
     expect(buildHandStacks(items([new TestPokemon(), differentHP, differentAttack, new OtherEffect()]), [], false).length).toBe(4);
     const foil = new TestPokemon(); foil.tags = ['Holo'];
-    expect(handCardKey(foil)).toBe(handCardKey(new TestPokemon()));
+    expect(cardCopyKey(foil)).toBe(cardCopyKey(new TestPokemon()));
   });
 
   it('sorts Supporters, Items, Tools, Stadiums, then basic and special Energy', () => {
@@ -107,7 +108,7 @@ describe('hand interactions', () => {
   let game: any;
   beforeEach(() => {
     cards = { getScanUrl: () => '', showCardInfo: jasmine.createSpy().and.returnValue(Promise.resolve(undefined)) };
-    game = jasmine.createSpyObj('game', ['ability', 'reorderHandAction']);
+    game = jasmine.createSpyObj('game', ['ability']);
     hand = new HandComponent(cards, game);
     hand.player = new Player(); hand.player.id = 43; hand.clientId = 43;
     hand.player.hand.cards = items([new TestEnergy(), new TestPokemon()]).map(item => item.card);
@@ -122,14 +123,13 @@ describe('hand interactions', () => {
     cards.showCardInfo.and.returnValue(Promise.resolve({ ability: 'Hand power' }));
     const front = hand.stacks[0];
     expect(front.index).toBe(1);
-    hand.onCardClick(front.card, front.index);
+    hand.onCardClick(front.card);
     await Promise.resolve();
     expect(cards.showCardInfo.calls.mostRecent().args[0].cardList).toBe(hand.player.hand);
     expect(game.ability).toHaveBeenCalledWith(99, 'Hand power', {
       player: PlayerType.BOTTOM_PLAYER, slot: SlotType.HAND, index: 1
     });
     hand.handSpec.drop({} as any, {} as any);
-    expect(game.reorderHandAction).not.toHaveBeenCalled();
   });
 
   it('clears playable hints during prompts, after completion, and on the other player turn', () => {
@@ -147,10 +147,20 @@ describe('hand interactions', () => {
     expect(hand.handSpec.canDrag(undefined, undefined, undefined)).toBe(false);
   });
 
+  it('shows hand cards without play actions while inspecting the board', async () => {
+    hand.gameState.promptMinimized = true;
+    hand.ngOnChanges();
+    cards.showCardInfo.and.returnValue(Promise.resolve({ ability: 'Hand power' }));
+    hand.onCardClick(hand.stacks[0].card);
+    await Promise.resolve();
+    expect(cards.showCardInfo.calls.mostRecent().args[0].options).toBeUndefined();
+    expect(game.ability).not.toHaveBeenCalled();
+  });
+
   it('targets the physical card selected in the inspector, including another copy or artwork', async () => {
     const selected = hand.player.hand.cards[0];
     cards.showCardInfo.and.returnValue(Promise.resolve({ card: selected, ability: 'Selected power' }));
-    hand.onCardClick(hand.stacks[0].card, hand.stacks[0].index);
+    hand.onCardClick(hand.stacks[0].card);
     await Promise.resolve();
     expect(game.ability).toHaveBeenCalledWith(99, 'Selected power', {
       player: PlayerType.BOTTOM_PLAYER, slot: SlotType.HAND, index: 0
@@ -167,7 +177,7 @@ describe('hand interactions', () => {
     const diagonal = touch(45, 20); hand.onTouchMove(diagonal);
     expect(diagonal.stopPropagation).toHaveBeenCalled();
     hand.onTouchEnd();
-    hand.onCardClick(hand.stacks[0].card, hand.stacks[0].index);
+    hand.onCardClick(hand.stacks[0].card);
     expect(cards.showCardInfo).not.toHaveBeenCalled();
   });
 

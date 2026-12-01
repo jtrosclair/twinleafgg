@@ -1,3 +1,5 @@
+@use '../../theme/glass-material' as glass;
+
 @import '../../theme/variables.scss';
 
 :host {
@@ -24,11 +26,11 @@
   background-size: var(--ptcg-board-background-size);
   background-repeat: var(--ptcg-board-background-repeat);
   background-position: var(--ptcg-board-background-position);
-  transition: background-color 500ms ease-out;
 
   > ptcg-board,
   > ptcg-hand,
   > ptcg-prompt,
+  > ptcg-board-effect-prompt,
   > .player-counts,
   > .opponent-counts {
     transition: opacity 500ms ease-out;
@@ -42,6 +44,7 @@
     > ptcg-board,
     > ptcg-hand,
     > ptcg-prompt,
+    > ptcg-board-effect-prompt,
     > .player-counts,
     > .opponent-counts {
       opacity: 0;
@@ -50,10 +53,10 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .ptcg-table,
   .ptcg-table > ptcg-board,
   .ptcg-table > ptcg-hand,
   .ptcg-table > ptcg-prompt,
+  .ptcg-table > ptcg-board-effect-prompt,
   .ptcg-table > .player-counts,
   .ptcg-table > .opponent-counts {
     transition: none;
@@ -69,6 +72,13 @@ ptcg-board {
 
 ptcg-hand {
   flex: 0 0 auto;
+}
+
+.board-knockout-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  pointer-events: none;
 }
 
 .opp-hand {
@@ -95,17 +105,15 @@ ptcg-hand {
   gap: 6px;
   height: 22px;
   padding: 3px 8px;
-  border: 1px solid #3689e6;
-  border-radius: 4px;
-  background: #ffffff;
-  color: #1a202c;
+  @include glass.surface($shadow: 0 2px 6px rgb(0 0 0 / 0.08));
+  border-radius: var(--ptcg-radius-pill);
   line-height: 14px;
   white-space: nowrap;
   pointer-events: none;
   user-select: none;
   -webkit-user-select: none;
 
-  .board-hand-label { font-size: 9px; text-transform: uppercase; opacity: 0.75; }
+  .board-hand-label { font-size: 9px; text-transform: uppercase; color: var(--ptcg-text-secondary); }
   .board-hand-total { font-size: 12px; font-weight: 700; }
 }
 
@@ -120,7 +128,6 @@ ptcg-hand {
 }
 .opponent-counts {
   top: 4px;
-  .board-hand-count, .board-pile-count { border-color: #dc545b; }
 }
 
 .player-counts { bottom: max(8px, env(safe-area-inset-bottom, 0px)); }
@@ -131,16 +138,5 @@ ptcg-hand {
   h2 { font-size: 18px; line-height: 1.4; }
   mat-dialog-content { color: var(--ptcg-text-secondary); }
   mat-dialog-actions { justify-content: flex-end; gap: 8px; }
-  .confirm-end-turn { background: #3689e6; color: #fff; }
-}
-
-// In short landscape frames the player fields sit side by side. Use their
-// center gutter so the count badges cannot cover either expanded bench.
-@media (min-width: 700px) and (max-width: 989px) and (max-height: 499px) {
-  .opponent-counts {
-    left: calc(50% + 8px);
-    transform: none;
-    flex-direction: column;
-    gap: 4px;
-  }
+  .confirm-end-turn:hover { background-color: var(--ptcg-accent-hover); }
 }

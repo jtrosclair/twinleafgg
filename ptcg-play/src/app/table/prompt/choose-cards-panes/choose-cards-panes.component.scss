@@ -1,200 +1,78 @@
-@import '../../../../theme/variables.scss';
+@use '../../../../theme/glass-material' as glass;
 
-:host {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  width: 100%;
-}
+:host { display: block; min-width: 0; }
 
 .cards-viewport {
-  width: 100%;
-  max-height: 60vh;
-  overflow-y: auto;
-  overflow-x: hidden;
-  -webkit-overflow-scrolling: touch;
-  touch-action: pan-y;
+  padding: 8px;
+  border: 1px solid var(--ptcg-border);
+  border-radius: var(--ptcg-radius-field);
+  background: var(--ptcg-surface-muted);
 }
 
 dnd-sortable-list {
   display: grid !important;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 10px;
-  padding: 10px;
+  grid-template-columns: repeat(auto-fit, minmax(68px, 1fr));
+  gap: 8px;
+  padding: 2px;
   width: 100%;
-  justify-items: center;
-
-  @media (max-width: 768px) {
-    grid-template-columns: repeat(5, 1fr);
-    gap: 4px;
-    padding: 4px;
-  }
+  place-items: start center;
 }
 
-ptcg-card {
+.card-option {
+  position: relative;
   width: 100%;
   max-width: 120px;
-  margin: 0;
+}
+
+.card-choice {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--ptcg-radius-field);
+  background: transparent;
+  cursor: pointer;
   touch-action: manipulation;
 
-  &.unavailable {
-    opacity: $ptcg-disabled-opacity;
-  }
-
-  @media (max-width: 768px) {
-    max-width: 60px;
-  }
+  ptcg-card { display: block; width: 100%; margin: 0; }
+  &:disabled { cursor: default; }
+  &.unavailable { opacity: 0.5; }
+  &.is-picked { box-shadow: 0 0 0 3px var(--ptcg-focus); }
+  &:focus-visible { @include glass.focus; }
 }
 
-.selected-card {
-  box-shadow: 0 0 15px #449058, 0 0 0 1px #44905800;
-  transform: scale(1.05);
-  transition: all 0.2s ease;
-  border-radius: 5px;
-}
+.touch-choice {
+  display: none;
 
-.selected {
-  box-shadow: 0 0 15px #449058, 0 0 0 1px #44905800;
-  transform: scale(1.05);
-  transition: all 0.2s ease;
-  border-radius: 5px;
+  @media (pointer: coarse) {
+    @include glass.card-action;
+    inset: auto -2px -8px auto;
+  }
 }
 
 .selected-cards {
   display: flex;
-  flex-direction: row;
   flex-wrap: wrap;
-  gap: 12px;
-  padding: 20px;
-  margin-top: 20px;
+  gap: 8px;
   justify-content: center;
-  align-items: center;
-  width: 100%;
-
-  @media (max-width: 768px) {
-    gap: 8px;
-    padding: 10px;
-    margin-top: 10px;
-  }
-}
-
-.selected-cards.compact {
-  padding: 10px;
-  margin-top: 10px;
-  gap: 10px;
-
-  @media (max-width: 768px) {
-    padding: 8px;
-    gap: 6px;
-  }
+  margin-block: 16px 0;
 }
 
 .card-slot {
-  width: 87px;
-  height: 120px;
-  border: 1px solid rgba(255, 255, 255, 0.045);
-  border-radius: 8px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 1;
-  background: rgb(22, 26, 36);
-
-  @media (max-width: 768px) {
-    width: 70px;
-    height: 96px;
-  }
-}
-
-.selected-cards.setup-game {
-  display: grid;
-  grid-template-rows: auto auto;
-  grid-template-columns: repeat(5, 1fr);
-  gap: 5px;
-  padding: 5px;
-  justify-content: center;
-
-  .card-slot:first-child {
-    grid-row: 1;
-    grid-column: 3;
-    justify-self: center;
-  }
-
-  .card-slot:not(:first-child) {
-    grid-row: 2;
-  }
-
-  @media (max-width: 768px) {
-    grid-template-columns: repeat(5, 1fr);
-  }
-}
-
-.carousel-container {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 100%;
-  padding: 0 20px;
-
-  @media (max-width: 768px) {
-    padding: 0 10px;
-  }
-}
-
-.nav-button {
-  height: 48px;
-  width: 48px;
-  background: rgba(255, 255, 255, 0.1);
-  border-radius: 50%;
-
-  @media (max-width: 768px) {
-    height: 36px;
-    width: 36px;
-  }
-}
-
-.nav-button:hover {
-  background: rgba(255, 255, 255, 0.2);
-}
-
-.cards-carousel {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  width: 100%;
-}
-
-.ptcg-cards-container {
-  display: flex;
-  gap: 20px;
-  padding: 20px;
-  width: 100%;
-  max-width: 1200px;
-
-  @media (max-width: 768px) {
-    gap: 10px;
-    padding: 10px;
-  }
-}
-
-.card-main {
-  transform: scale(1.2);
-  z-index: 2;
-}
-
-.card-side {
-  transform: scale(0.9);
-  opacity: 0.8;
+  width: 70px;
+  aspect-ratio: 756 / 1056;
+  border: 1px dashed var(--ptcg-border-strong);
+  border-radius: var(--ptcg-radius-field);
+  background: var(--ptcg-surface-muted);
 }
 
 .inspect-button {
-  position: absolute;
-  bottom: 0;
-  right: 0;
-  z-index: 10;
-  margin-right: -15px;
+  @include glass.card-action(var(--ptcg-surface-raised), var(--ptcg-text));
+  inset: auto -2px -2px auto;
 
-  @media (max-width: 768px) {
-    margin-right: -10px;
+  @media (hover: hover) {
+    opacity: 0;
+    .card-option:hover &, &:focus-visible { opacity: 1; }
   }
 }

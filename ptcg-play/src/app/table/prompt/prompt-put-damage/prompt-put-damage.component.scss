@@ -5,6 +5,11 @@
   display: flex;
   justify-content: center;
   margin-bottom: map-get($padding, small);
+
+  button {
+    width: 44px;
+    height: 44px;
+  }
 }
 
 .ptcg-damage-value {

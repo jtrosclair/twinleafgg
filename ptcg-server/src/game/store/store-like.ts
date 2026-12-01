@@ -15,6 +15,8 @@ export interface StoreLike {
 
   runReflippableCopy?(state: State, copy: () => State, restart: () => void): State;
 
+  recordPokemonKnockout?(cardId: number): void;
+
   log(state: State, message: GameLog, params?: StateLogParam, client?: number): void;
 
   waitPrompt(state: State, callback: () => void): State;

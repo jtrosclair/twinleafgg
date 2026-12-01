@@ -4,7 +4,7 @@ import { Card, StateSerializer, SuperType, PokemonCard, EnergyCard, CardType, Tr
 import { MatDialog } from '@angular/material/dialog';
 import { Subject } from 'rxjs';
 import { CardInfoPopupData, CardInfoPopupComponent } from './card-info-popup/card-info-popup.component';
-import { CardInfoListPopupComponent } from './card-info-list-popup/card-info-list-popup.component';
+import { CardInfoListPopupComponent, CardInfoListPopupData } from './card-info-list-popup/card-info-list-popup.component';
 import { CardInfoPaneAction } from './card-info-pane/card-info-pane.component';
 import { SimulatorAssetsService } from '../services/simulator-assets.service';
 import { CLIENT_CARD_TOTAL, CLIENT_CATALOGUE_HASH, CLIENT_LIBRARY_HASH } from '../../client-library-version';
@@ -138,25 +138,39 @@ export class CardsBaseService implements OnDestroy {
     if (maybeMap && !('cards' in maybeMap) && typeof maybeMap === 'object') {
       data.cardList = { cards: [data.card], artworksMap: maybeMap } as any;
     }
+    const hasDrawer = data.presentation === 'pokemon' || !!data.discardActions;
+    const zooms = hasDrawer || !!data.previewOrigin;
+    const imageOnly = !!data.presentation && !hasDrawer;
+    const panelClass = data.presentation ? ['ptcg-card-inspector-dialog'] : [];
+    if (hasDrawer) panelClass.push('ptcg-pokemon-inspector-dialog');
+    if (zooms) panelClass.push('ptcg-card-inspector-opening');
     const dialog = this.dialog.open(CardInfoPopupComponent, {
-      maxWidth: '100%',
-      width: '650px',
+      maxWidth: imageOnly ? 'calc(100vw - 16px)' : '100%',
+      width: hasDrawer ? 'min(100vw, 880px)' : imageOnly ? 'fit-content' : '650px',
+      panelClass,
       data
     });
+    if (zooms) {
+      const finishOpening = () => dialog.removePanelClass('ptcg-card-inspector-opening');
+      dialog.afterOpened().subscribe(finishOpening);
+      dialog.beforeClosed().subscribe(finishOpening);
+    }
 
     return dialog.afterClosed().toPromise()
       .catch(() => undefined);
   }
 
-  public showCardInfoList(data: CardInfoPopupData = {}): Promise<CardInfoPaneAction> {
+  public showCardInfoList(data: CardInfoListPopupData = {}): Promise<CardInfoPaneAction> {
     if (data.cardList === undefined) {
       return this.showCardInfo(data);
     }
 
     const dialog = this.dialog.open(CardInfoListPopupComponent, {
       maxWidth: '100%',
-      width: '670px',
-      data
+      width: data.pile ? '100%' : '670px',
+      height: data.pile ? '100%' : undefined,
+      panelClass: data.pile ? 'ptcg-pile-dialog' : undefined,
+      data: { ...data, openCard: (cardData: CardInfoPopupData) => this.showCardInfo(cardData) }
     });
 
     return dialog.afterClosed().toPromise()

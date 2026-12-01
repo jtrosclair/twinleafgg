@@ -1,4 +1,18 @@
-.ptcg-hover-highlight:not(:hover) {
+:host([role='button']) {
+  display: block;
+  min-height: 44px;
+  border: 1px solid var(--ptcg-border-strong);
+  border-radius: var(--ptcg-radius-field);
+  background: var(--ptcg-glass-selected);
+  cursor: pointer;
+}
+
+:host([role='button']:focus-visible) {
+  outline: 2px solid var(--ptcg-focus);
+  outline-offset: 2px;
+}
+
+:host(:not(:focus-visible)) .ptcg-hover-highlight:not(:hover) {
   box-shadow: none;
 }
 

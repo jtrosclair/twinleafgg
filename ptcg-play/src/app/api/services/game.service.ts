@@ -1,13 +1,13 @@
 import { Injectable, NgZone, Optional } from '@angular/core';
 import { MatDialog } from '@angular/material/dialog';
 import {
-  Action, AttackAction, Base64, CardTarget, GamePhase, GameWinner, PassTurnAction,
-  PlayCardAction, ReorderBenchAction, ReorderHandAction, RetreatAction, State,
+  Action, AttackAction, Base64, CardTarget, GameMessage, GamePhase, GameWinner, PassTurnAction,
+  PlayCardAction, ReorderBenchAction, RetreatAction, RetreatStartAction, State,
   StateSerializer, UseAbilityAction, UseEnergyAbilityAction, UseStadiumAction,
   UseTrainerAbilityAction, WinConditions
 } from 'ptcg-server';
 import { ClientSimulator } from 'ptcg-server/client';
-import { defer, Observable, of } from 'rxjs';
+import { defer, Observable, of, Subject } from 'rxjs';
 import { TranslateService } from '@ngx-translate/core';
 import { AlertService } from '../../shared/alert/alert.service';
 import { LocalGameState } from '../../shared/session/session.interface';
@@ -15,12 +15,20 @@ import { SessionService } from '../../shared/session/session.service';
 import { BoardInteractionService } from '../../shared/services/board-interaction.service';
 import { WebViewBridgeService } from '../../shared/services/webview-bridge.service';
 import { decodePuzzlePayload } from '../../shared/services/puzzle-payload';
+import { gameActionError } from '../../shared/services/game-copy';
 
 interface PuzzleBoardOptions {
   stopAfterOpponentDraw?: boolean;
   viewBoard?: boolean;
   closeDialogs?: boolean;
   capturePuzzleDecisions?: boolean;
+}
+
+export interface KnockoutPromotion {
+  playerId: number;
+  benchIndex: number;
+  cardId: number;
+  knockedOutCardId: number;
 }
 
 /** Owns the single in-memory simulator and its presentation snapshot. */
@@ -31,6 +39,11 @@ export class GameService {
   private loadingSnapshot = false;
   private terminalMessageSent = false;
   private initialSnapshot: string | undefined;
+  private readonly pendingKnockoutPromotions = new Map<number, number>();
+  private readonly knockoutAnimations = new Subject<{
+    gameId: number; cardIds: readonly number[]; promotions: KnockoutPromotion[];
+  }>();
+  public readonly knockoutAnimations$ = this.knockoutAnimations.asObservable();
 
   constructor(
     private alertService: AlertService,
@@ -56,9 +69,9 @@ export class GameService {
   public createGameFromState(stateData: string, winConditions?: WinConditions, options: PuzzleBoardOptions = {}): Observable<LocalGameState> {
     return defer(() => {
       const snapshot = decodePuzzlePayload(stateData);
-      const simulator = new ClientSimulator(() => {
+      const simulator = new ClientSimulator((_, knockedOutCardIds) => {
         if (!this.loadingSnapshot && this.simulator === simulator) {
-          this.ngZone.run(() => this.publishState());
+          this.ngZone.run(() => this.publishState(undefined, false, knockedOutCardIds));
         }
       });
       this.loadingSnapshot = true;
@@ -80,6 +93,7 @@ export class GameService {
       this.boardInteractionService.endBoardSelection();
       this.simulator?.cleanup();
       this.simulator = simulator;
+      this.pendingKnockoutPromotions.clear();
       this.simulatorGameId = Math.max(this.simulatorGameId, this.sessionService.session.lastGameId) + 1;
       const localId = this.sessionService.session.lastGameId + 1;
       this.terminalMessageSent = false;
@@ -132,14 +146,33 @@ export class GameService {
   public playCardAction(gameId: number, handIndex: number, target: CardTarget): void {
     this.action(gameId, sim => new PlayCardAction(sim.humanPlayerId, handIndex, target));
   }
+  public getHandPlayTargets(gameId: number, handIndex: number): CardTarget[] {
+    return this.getEditableSimulator(gameId)?.getHandPlayTargets(handIndex) || [];
+  }
   public reorderBenchAction(gameId: number, from: number, to: number): void {
     this.action(gameId, sim => new ReorderBenchAction(sim.humanPlayerId, from, to));
   }
-  public reorderHandAction(gameId: number, order: number[]): void {
-    this.action(gameId, sim => new ReorderHandAction(sim.humanPlayerId, order));
-  }
   public retreatAction(gameId: number, to: number): void {
     this.action(gameId, sim => new RetreatAction(sim.humanPlayerId, to));
+  }
+  public canStartRetreat(gameId: number): boolean {
+    return this.getEditableSimulator(gameId)?.canStartRetreat() ?? false;
+  }
+
+  public getRetreatCost(gameId: number, playerId: number) {
+    const game = this.sessionService.session.gameStates[0];
+    if (gameId === this.simulatorGameId && game?.gameId === gameId && !game.deleted) {
+      return this.simulator?.getRetreatCost(playerId);
+    }
+    return undefined;
+  }
+
+  public getPokemonActions(gameId: number, target: CardTarget, attacks: string[], abilities: string[]) {
+    return this.getEditableSimulator(gameId)?.getPokemonActions(target, attacks, abilities)
+      ?? { attacks: [], abilities: [] };
+  }
+  public startRetreat(gameId: number): void {
+    this.action(gameId, sim => new RetreatStartAction(sim.humanPlayerId));
   }
   public passTurnAction(gameId: number): void {
     this.action(gameId, sim => new PassTurnAction(sim.humanPlayerId));
@@ -196,6 +229,8 @@ export class GameService {
   private restore(operation: () => unknown, options: { resetPresentation?: boolean } = {}): void {
     this.loadingSnapshot = true;
     try { operation(); } finally { this.loadingSnapshot = false; }
+    this.pendingKnockoutPromotions.clear();
+    this.knockoutAnimations.next({ gameId: this.simulatorGameId, cardIds: [], promotions: [] });
     this.terminalMessageSent = false;
     this.boardInteractionService.endBoardSelection();
     if (options.resetPresentation) { this.dialog?.closeAll(); }
@@ -213,22 +248,29 @@ export class GameService {
       if (allowReadOnly || !this.sessionService.session.gameStates[0].boardReadOnly) { operation(simulator); }
     } catch (error) {
       const message = String(error.message || error);
-      const translations = this.translate.translations[this.translate.currentLang]
-        || this.translate.translations[this.translate.defaultLang];
-      const key = translations?.GAME_MESSAGES?.[message] ? 'GAME_MESSAGES.' + message : 'ERROR_UNKNOWN';
-      this.alertService.toast(this.translate.instant(key));
+      this.alertService.toast(gameActionError(this.translate, message));
     }
   }
 
   private requireSimulator(gameId: number): ClientSimulator {
     const game = this.sessionService.session.gameStates[0];
     if (!this.simulator || gameId !== this.simulatorGameId || !game || game.gameId !== gameId || game.deleted) {
-      throw new Error('GAME_INVALID_ID');
+      throw new Error(GameMessage.ERROR_GAME_NOT_FOUND);
     }
     return this.simulator;
   }
 
-  private publishState(prepared?: { stateData: string; state: State }, resetPresentation = false): void {
+  private getEditableSimulator(gameId: number): ClientSimulator | undefined {
+    const game = this.sessionService.session.gameStates[0];
+    if (gameId === this.simulatorGameId && game?.gameId === gameId
+      && !game.deleted && !game.boardReadOnly && !game.promptMinimized && !game.turnComplete) {
+      return this.simulator;
+    }
+    return undefined;
+  }
+
+  private publishState(prepared?: { stateData: string; state: State }, resetPresentation = false,
+    knockedOutCardIds: readonly number[] = []): void {
     const simulator = this.simulator;
     const previous = this.sessionService.session.gameStates[0];
     if (!simulator || !previous || previous.gameId !== this.simulatorGameId) { return; }
@@ -240,6 +282,11 @@ export class GameService {
     const promptMinimized = !resetPresentation && previous.promptMinimized && pendingPrompt !== undefined
       && pendingPrompt.id === previousPrompt?.id && pendingPrompt.type === previousPrompt?.type;
     const boardReadOnly = !resetPresentation && previous.boardReadOnly;
+    // Capture the old Bench and Active positions before publishing the updated board.
+    const promotions = this.getKnockoutPromotions(previous.state, state, knockedOutCardIds);
+    if (knockedOutCardIds.length || promotions.length) {
+      this.knockoutAnimations.next({ gameId: previous.gameId, cardIds: knockedOutCardIds, promotions });
+    }
     this.sessionService.set({ gameStates: [{ ...previous, stateData, state, logs: state.logs, turnComplete: simulator.complete,
       promptMinimized, boardReadOnly, ...(resetPresentation ? { gameOver: false } : {}) }] });
     this.boardInteractionService.updateGameLogs(state.logs);
@@ -257,6 +304,26 @@ export class GameService {
         ? { type: 'GameOver', data: win ? { winner: 'player1' } : { winner: 'player2', ...lossSnapshot } }
         : { type: 'TurnEnd', data: lossSnapshot });
     }
+  }
+
+  private getKnockoutPromotions(before: State, after: State, cardIds: readonly number[]): KnockoutPromotion[] {
+    const promotions: KnockoutPromotion[] = [];
+    for (const player of before.players) {
+      const oldActiveId = player.active.getPokemonCard()?.id;
+      if (cardIds.includes(oldActiveId)) {
+        this.pendingKnockoutPromotions.set(player.id, oldActiveId);
+      }
+      const knockedOutCardId = this.pendingKnockoutPromotions.get(player.id);
+      if (knockedOutCardId === undefined) { continue; }
+      const cardId = after.players.find(next => next.id === player.id)?.active.getPokemonCard()?.id;
+      if (cardId === undefined && after.phase !== GamePhase.FINISHED) { continue; }
+      this.pendingKnockoutPromotions.delete(player.id);
+      const benchIndex = player.bench.findIndex(slot => slot.getPokemonCard()?.id === cardId);
+      if (cardId !== undefined && benchIndex >= 0) {
+        promotions.push({ playerId: player.id, benchIndex, cardId, knockedOutCardId });
+      }
+    }
+    return promotions;
   }
 
   private decodeState(stateData: string): State {

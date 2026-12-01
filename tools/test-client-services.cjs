@@ -42,6 +42,7 @@ runner.loadConfig({
     'ptcg-play/src/app/shared/cards/card/card.component.spec.ts',
     'ptcg-play/src/app/shared/services/simulator-assets.service.spec.ts',
     'ptcg-play/src/app/shared/services/puzzle-payload.spec.ts',
+    'ptcg-play/src/app/shared/services/game-copy.spec.ts',
     'ptcg-play/src/app/shared/services/puzzle-field-codes.spec.ts',
     'ptcg-play/src/app/shared/services/webview-bridge.service.spec.ts',
     'ptcg-play/src/app/shared/services/board-interaction.service.spec.ts',

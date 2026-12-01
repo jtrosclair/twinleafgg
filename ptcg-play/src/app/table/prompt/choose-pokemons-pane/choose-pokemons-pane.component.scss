@@ -15,6 +15,13 @@ $ptcg-wrap-gap: map-get($padding, small);
 ptcg-board-card {
   margin: 0 2px;
   width: map-get($ptcg-size, card);
+  min-width: 40px;
+  cursor: pointer;
+
+  &:focus-visible {
+    outline: 2px solid var(--ptcg-focus);
+    outline-offset: 2px;
+  }
 
   &.small-card {
     width: calc(map-get($ptcg-size, card) * 0.7) !important;
@@ -26,13 +33,14 @@ ptcg-board-card {
   display: flex;
   flex-direction: column;
   max-width: 100%;
-  overflow: hidden;
   padding: $ptcg-selection-container-padding;
 }
 
 .ptcg-pokemon-row {
   display: flex;
   justify-content: center;
+  flex-wrap: wrap;
+  row-gap: 8px;
   margin: map-get($padding, normal) 0;
 
   &.wrap-items {

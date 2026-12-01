@@ -42,12 +42,12 @@ export class LanguageService {
   }
 
   public changeLanguage(language: string) {
-    if (!this.languages.some(l => l.value === language)) {
-      language = undefined;
-    }
-
-    this.setLanguage(language);
-    this.translate.use(language);
+    // Existing caches and the packaged dictionary use jp. Browser locale tags use ja.
+    const locale = language?.toLowerCase().split(/[-_]/)[0];
+    const supported = locale === 'ja' ? 'jp' : locale;
+    this.setLanguage(this.languages.some(item => item.value === supported) ? supported : undefined);
+    this.translate.use(this.getLanguage());
+    document.documentElement.lang = this.getLanguage() === 'jp' ? 'ja' : this.getLanguage();
   }
 
   public getLanguage(): string {

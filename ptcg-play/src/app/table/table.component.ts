@@ -1,8 +1,8 @@
 import { ActivatedRoute, Router } from '@angular/router';
-import { Component, OnInit, OnDestroy, TemplateRef, ViewChild } from '@angular/core';
+import { Component, Input, OnInit, OnDestroy, Optional, TemplateRef, ViewChild } from '@angular/core';
 import { MatDialog, MatDialogRef } from '@angular/material/dialog';
-import { Player, GamePhase, GameWinner } from 'ptcg-server';
-import { combineLatest } from 'rxjs';
+import { ChoosePokemonPromptType, Player, GamePhase, GameWinner } from 'ptcg-server';
+import { combineLatest, of } from 'rxjs';
 import { UntilDestroy, untilDestroyed } from '@ngneat/until-destroy';
 import { GameService } from '../api/services/game.service';
 import { LocalGameState } from '../shared/session/session.interface';
@@ -12,6 +12,7 @@ import { BoardInteractionService } from '../shared/services/board-interaction.se
 @UntilDestroy()
 @Component({ selector: 'ptcg-table', templateUrl: './table.component.html', styleUrls: ['./table.component.scss'] })
 export class TableComponent implements OnInit, OnDestroy {
+  @Input() embedded = false;
   public gameState: LocalGameState;
   public bottomPlayer: Player;
   public topPlayer: Player;
@@ -53,10 +54,17 @@ export class TableComponent implements OnInit, OnDestroy {
     return (this.topPlayer?.id === this.clientId ? this.topPlayer : this.bottomPlayer)?.hand?.cards?.length || 0;
   }
 
+  public get showHand(): boolean {
+    if (this.isHandHidden) { return false; }
+    if (!this.hasActivePrompt()) { return true; }
+    return !!this.gameState.promptMinimized && !this.gameState.state.prompts.some(prompt =>
+      prompt.result === undefined && prompt.type === ChoosePokemonPromptType);
+  }
+
   constructor(
     private gameService: GameService,
-    private route: ActivatedRoute,
-    private router: Router,
+    @Optional() private route: ActivatedRoute,
+    @Optional() private router: Router,
     private sessionService: SessionService,
     private boardInteractionService: BoardInteractionService,
     private dialog: MatDialog
@@ -65,11 +73,10 @@ export class TableComponent implements OnInit, OnDestroy {
   ngOnInit(): void {
     this.boardInteractionService.endBoardSelection();
     combineLatest([
-      this.route.paramMap,
+      this.embedded ? of(null) : this.route.paramMap,
       this.sessionService.get(session => session.gameStates, session => session.clientId)
     ]).pipe(untilDestroyed(this)).subscribe(([params, [games, clientId]]) => {
-      const localId = Number(params.get('gameId'));
-      this.gameState = games.find(game => game.localId === localId);
+      this.gameState = this.embedded ? games[0] : games.find(game => game.localId === Number(params.get('gameId')));
       this.updatePlayers(this.gameState, clientId);
       this.updateCanUndo();
     });
@@ -83,7 +90,10 @@ export class TableComponent implements OnInit, OnDestroy {
   private updatePlayers(game: LocalGameState, clientId: number): void {
     this.clientId = clientId;
     this.waiting = false;
-    if (!game) { this.router.navigate(['/sandbox-viewer']); return; }
+    if (!game) {
+      if (!this.embedded) { this.router.navigate(['/sandbox-viewer']); }
+      return;
+    }
     this.bottomPlayer = game.state.players[0];
     this.topPlayer = game.state.players[1];
     const prompts = game.state.prompts.filter(prompt => prompt.result === undefined);

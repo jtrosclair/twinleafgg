@@ -23,19 +23,7 @@ html[data-theme='light'] {
     color: var(--ptcg-text);
   }
 
-  .cdk-overlay-backdrop {
-    background: var(--ptcg-overlay);
-  }
-
-  .mat-dialog-container,
-  .cdk-overlay-container .mat-dialog-container {
-    background: var(--ptcg-surface);
-    border-color: var(--ptcg-border);
-    color: var(--ptcg-text);
-  }
-
-  .mat-menu-panel,
-  .mat-select-panel {
+  .mat-menu-panel {
     background: var(--ptcg-surface);
     border-color: var(--ptcg-border);
     color: var(--ptcg-text);
@@ -64,7 +52,7 @@ html[data-theme='light'] {
 
   .gaming-toolbar {
     background: linear-gradient(to top, #edf2f7 0%, #ffffff 100%);
-    border-bottom-color: rgba(31, 111, 57, 0.35);
+    border-bottom-color: var(--ptcg-accent-soft);
   }
 
   .gaming-toolbar::after {
@@ -217,8 +205,6 @@ html[data-theme='light'] {
     color: var(--ptcg-text-secondary);
   }
 
-  .ptcg-prompt-container,
-  .fullscreen-container,
   .ptcg-prompt-choose-cards,
   .invite-game-container,
   .invite-header,
@@ -228,19 +214,10 @@ html[data-theme='light'] {
     color: var(--ptcg-text);
   }
 
-  .ptcg-prompt-title,
-  .ptcg-prompt-actions,
-  .fullscreen-container .ptcg-prompt-title,
-  .fullscreen-container .ptcg-prompt-actions {
-    background: var(--ptcg-surface-raised);
-    color: var(--ptcg-text);
-    text-shadow: none;
-  }
-
   .ptcg-cards-container,
   .ptcg-choose-pokemons-pane,
   .cards-container,
-  .options .option,
+
   .invite-game-container .message-content,
   .invite-game-container .deck-card {
     background: var(--ptcg-surface-raised);
@@ -249,14 +226,6 @@ html[data-theme='light'] {
     box-shadow: 0 8px 20px rgba(31, 41, 55, 0.1);
   }
 
-  .options .option.selected,
-  .options .option:hover {
-    background: var(--ptcg-surface-muted);
-    border-color: var(--ptcg-accent);
-  }
-
-  .options .option .option-text,
-  .ptcg-prompt-content p,
   .invite-game-container .invite-title,
   .invite-game-container .selection-title,
   .invite-game-container .deck-name,
@@ -265,10 +234,6 @@ html[data-theme='light'] {
   .invite-game-container .deck-count {
     color: var(--ptcg-text);
     text-shadow: none;
-  }
-
-  .fullscreen-overlay {
-    background-color: var(--ptcg-overlay);
   }
 
   .ptcg-game-over-overlay {
@@ -293,36 +258,6 @@ html[data-theme='light'] {
   .ptcg-game-over-overlay .ptcg-battle-log-button {
     background: var(--ptcg-surface);
     border-color: var(--ptcg-border);
-  }
-
-  .sandbox-viewer-card {
-    background: var(--ptcg-surface);
-    border: 1px solid var(--ptcg-border);
-    box-shadow: 0 8px 24px rgba(31, 41, 55, 0.14);
-  }
-
-  .sandbox-viewer-title,
-  .loading-title,
-  .card-data-download-title {
-    color: var(--ptcg-text);
-  }
-
-  .sandbox-viewer-description,
-  .sandbox-viewer-status,
-  .loading-subtitle,
-  .delayed-message,
-  .card-data-download,
-  .card-data-download-meta,
-  .card-data-download-helper {
-    color: var(--ptcg-text-secondary);
-  }
-
-  .sandbox-viewer-status {
-    background: var(--ptcg-surface-muted);
-  }
-
-  .sandbox-viewer-input .mat-input-element {
-    color: var(--ptcg-text);
   }
 
   .spectate-container,

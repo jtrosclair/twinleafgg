@@ -43,6 +43,7 @@ export function registerKnockOutRescue(store: StoreLike, state: State, effect: K
         effect.rescuedPokemon = undefined;
         return;
       }
+      store.recordPokemonKnockout?.(card.id);
       const nested = stack.flatMap(pokemon => pokemon.cards?.cards.splice(0) ?? []);
       effect.rescuedPokemon.attachments = [...new Set(nested)].filter(attachment => !attached.has(attachment));
     }

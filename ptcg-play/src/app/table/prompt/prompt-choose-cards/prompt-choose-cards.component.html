@@ -26,7 +26,10 @@
     (@selectorVisibility.done)="onVisibilityDone($event)"
     role="dialog" aria-modal="true" aria-labelledby="card-selector-instruction">
     <header class="instruction-bar">
-      <h2 id="card-selector-instruction" [translate]="instructionKey" [translateParams]="instructionParams"></h2>
+      <h2 id="card-selector-instruction" [translate]="instructionKey" [translateParams]="{
+        quantity: hasOptionalQuantity ? ('PROMPT_UP_TO' | translate: { count: maxCards }) : ('PROMPT_EXACT_QUANTITY' | translate: { count: maxCards }),
+        cardType: instructionCardType | translate
+      }"></h2>
       <button *ngIf="isDiscard" type="button" class="confirm-button done-button"
         [disabled]="gameState.deleted || isInvalid" (click)="confirm()">
         {{ 'BUTTON_DONE' | translate }}
@@ -37,35 +40,49 @@
       {{ 'PROMPT_SELECTION_COUNT' | translate: { count: selectedCards.length, max: maxCards } }}
     </span>
 
-    <div *ngIf="showTabs" class="selector-tabs" role="tablist" aria-label="Card filter">
+    <div *ngIf="showTabs" class="selector-tabs" role="tablist" [attr.aria-label]="'PROMPT_CARD_FILTER' | translate">
       <button *ngFor="let tab of ['Valid', 'All']" type="button" role="tab"
         [class.active]="currentTab === tab" [attr.aria-selected]="currentTab === tab"
+        [attr.aria-label]="(tab === 'Valid' ? 'PROMPT_VALID_CARDS' : 'FORMAT_ALL') | translate"
+        [attr.aria-describedby]="'selector-count-' + tab"
         (click)="onTabChange(tab, cardRow)">
         {{ (tab === 'Valid' ? 'PROMPT_VALID_CARDS' : 'FORMAT_ALL') | translate }}
+        <span class="tab-count" aria-hidden="true">{{remainingCards[tab]}}</span>
+        <span class="cdk-visually-hidden" [id]="'selector-count-' + tab">
+          {{ 'PROMPT_REMAINING_CARDS' | translate: {count: remainingCards[tab]} }}
+        </span>
       </button>
     </div>
 
     <div class="selection-tray" [class.setup-game]="isSetupGame" [dropTarget]="trayTarget"
-      [class.drop-ready]="trayOver | async" role="group" aria-label="Drop cards here to select them"
+      [class.drop-ready]="trayOver | async" role="group" [attr.aria-label]="'PROMPT_CARD_TRAY' | translate"
       (touchstart)="onTouchStart($event, false)" (touchmove)="onTouchMove($event)"
       (touchend)="onTouchEnd()" (touchcancel)="onTouchEnd()">
       <div class="selection-slots">
         <div *ngFor="let slot of slots" class="selection-slot" [class.filled]="slotCards[slot]"
           [dropTarget]="slotTargets[slot]" [class.drop-ready]="slotOver[slot] | async"
-          [class.active-slot]="isSetupGame && slot === 0" [attr.aria-label]="slotRules[slot].label + ' slot'">
-          <span *ngIf="!slotCards[slot]" class="slot-label">{{ slotRules[slot].label }}</span>
+          [class.active-slot]="isSetupGame && slot === 0" [attr.aria-label]="'PROMPT_SLOT_LABEL' | translate: { type: (slotRules[slot].label | translate) }">
+          <span *ngIf="!slotCards[slot]" class="slot-label">{{ slotRules[slot].label | translate }}</span>
           <button *ngIf="slotCards[slot] as item" type="button" class="selected-card"
             [dragSource]="slotSources[slot]" [noHTML5Preview]="true" [class.dragging]="draggingIndex === item.index"
-            [attr.aria-label]="'Inspect selected ' + cardName(item)" (click)="showCardInfo(item)"
+            [attr.aria-label]="'PROMPT_INSPECT_SELECTED_CARD' | translate: {
+              name: visibleCardName(item) ?? ('PROMPT_HIDDEN_CARD' | translate: { position: item.index + 1 })
+            }" (click)="showCardInfo(item)"
             aria-keyshortcuts="Alt+ArrowDown" (keydown.alt.arrowdown)="$event.preventDefault(); removeCard(item)">
             <ptcg-card [card]="item.card" [showCardName]="false" [cardback]="item.isSecret"></ptcg-card>
+          </button>
+          <button *ngIf="slotCards[slot] as item" type="button" class="selector-quick-action remove-selection"
+            [attr.aria-label]="'PROMPT_REMOVE_CARD_ACTION' | translate: {
+              name: visibleCardName(item) ?? ('PROMPT_HIDDEN_CARD' | translate: { position: item.index + 1 })
+            }" (click)="removeCard(item)">
+            <svg class="ptcg-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"></path></svg>
           </button>
         </div>
       </div>
     </div>
 
     <div #cardRow class="card-row" role="region" [dropTarget]="rowTarget" [class.drop-ready]="rowOver | async"
-      aria-label="Cards. Swipe horizontally to browse. Drag selected cards here to return them."
+      [attr.aria-label]="'PROMPT_CARD_ROW' | translate"
       tabindex="0" (wheel)="onWheel($event, cardRow)" (touchstart)="onTouchStart($event)"
       (touchmove)="onTouchMove($event)" (touchend)="onTouchEnd()" (touchcancel)="onTouchEnd()">
       <div class="card-row-inner">
@@ -74,12 +91,21 @@
           <button type="button" class="choice-card" [class.draggable]="canSelect(stack.front)"
             [dragSource]="stack.source" [noHTML5Preview]="true"
             [class.dragging]="draggingIndex === stack.front.index"
-            [attr.aria-label]="stackLabel(stack)" (click)="showCardInfo(stack.front)"
+            [attr.aria-label]="(stack.copies.length > 1 ? 'PROMPT_INSPECT_COPIES' : 'PROMPT_INSPECT_CARD') | translate: {
+              name: visibleCardName(stack.front) ?? ('PROMPT_HIDDEN_CARD' | translate: { position: stack.front.index + 1 }),
+              count: stack.copies.length
+            }" (click)="showCardInfo(stack.front)"
             aria-keyshortcuts="Alt+ArrowUp" (keydown.alt.arrowup)="$event.preventDefault(); selectCard(stack.front)">
             <ptcg-card [card]="stack.front.card" [showCardName]="false" [cardback]="stack.front.isSecret"></ptcg-card>
           </button>
           <span *ngIf="canSelect(stack.front)" class="playable-arrow" aria-hidden="true"></span>
           <span *ngIf="stack.copies.length > 1" class="stack-count" aria-hidden="true">{{ stack.copies.length }}</span>
+          <button type="button" class="selector-quick-action add-selection" [disabled]="!canSelect(stack.front)"
+            [attr.aria-label]="'PROMPT_ADD_CARD_ACTION' | translate: {
+              name: visibleCardName(stack.front) ?? ('PROMPT_HIDDEN_CARD' | translate: { position: stack.front.index + 1 })
+            }" (click)="selectCard(stack.front)">
+            <svg class="ptcg-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6z"></path></svg>
+          </button>
         </div>
         <p *ngIf="!promptItems.length" class="empty-row">
           {{ (selectedCards.length ? 'PROMPT_SELECTION_READY' : 'PROMPT_NO_VALID_CARDS') | translate }}

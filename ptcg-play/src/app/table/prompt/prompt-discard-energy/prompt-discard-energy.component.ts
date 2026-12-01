@@ -1,5 +1,5 @@
 import { Component, Input, OnInit } from '@angular/core';
-import { Card, DiscardEnergyPrompt, FilterType, SuperType, State, PlayerType, SlotType, CardTarget, PokemonCardList } from 'ptcg-server';
+import { Card, DiscardEnergyPrompt, SuperType, State, PlayerType, SlotType, CardTarget, PokemonCardList } from 'ptcg-server';
 import { GameService } from '../../../api/services/game.service';
 import { LocalGameState } from '../../../shared/session/session.interface';
 import { CardsBaseService } from '../../../shared/cards/cards-base.service';
@@ -32,8 +32,6 @@ export class PromptDiscardEnergyComponent implements OnInit {
 
   // Pokemon data
   public pokemonItems: PokemonCardItem[] = [];
-  public activeItems: PokemonCardItem[] = [];
-  public benchItems: PokemonCardItem[] = [];
 
   // Current selection state
   public selectedPokemon: PokemonCardItem | null = null;
@@ -97,10 +95,6 @@ export class PromptDiscardEnergyComponent implements OnInit {
     const opponentSlots = this.getPokemonSlots(opponent, PlayerType.TOP_PLAYER);
 
     this.pokemonItems = [...playerSlots, ...opponentSlots];
-
-    // Segregate items for display purposes
-    this.activeItems = this.pokemonItems.filter(item => item.slot === SlotType.ACTIVE);
-    this.benchItems = this.pokemonItems.filter(item => item.slot === SlotType.BENCH);
 
   }
 
@@ -259,8 +253,7 @@ export class PromptDiscardEnergyComponent implements OnInit {
     } else {
       // Check max selection limit before adding
       if (this.maxSelection !== undefined && this.selectedEnergies.length >= this.maxSelection) {
-        this.statusMessage = `Maximum ${this.maxSelection} energy card(s) allowed.`;
-        setTimeout(() => this.statusMessage = '', 3000);
+        this.statusMessage = 'PROMPT_ENERGY_LIMIT';
         return;
       }
 
@@ -278,13 +271,6 @@ export class PromptDiscardEnergyComponent implements OnInit {
 
     // Update available energies and validate
     this.updateAvailableEnergies();
-
-    // Check if the currently selected Pokemon still has energy cards
-    // If not, clear the selection to prevent a confusing UI state
-    if (this.selectedPokemon && this.getVisibleEnergyCards(this.selectedPokemon).length === 0) {
-      this.selectedPokemon.selected = false;
-      this.selectedPokemon = null;
-    }
 
     this.validateSelection();
   }
@@ -308,6 +294,7 @@ export class PromptDiscardEnergyComponent implements OnInit {
   }
 
   private validateSelection(): void {
+    this.statusMessage = '';
 
     // Special case: If minSelection is 0 and no cards selected, this is valid
     if (this.minSelection === 0 && this.selectedEnergies.length === 0) {
@@ -321,8 +308,7 @@ export class PromptDiscardEnergyComponent implements OnInit {
 
       // If there are selections but not enough, show status message
       if (this.selectedEnergies.length > 0) {
-        this.statusMessage = `Please select at least ${this.minSelection} energy card(s).`;
-        setTimeout(() => this.statusMessage = '', 3000);
+        this.statusMessage = 'PROMPT_ENERGY_MINIMUM';
       }
       return;
     }
@@ -330,17 +316,8 @@ export class PromptDiscardEnergyComponent implements OnInit {
     // Check maximum selection count
     if (this.maxSelection !== undefined && this.selectedEnergies.length > this.maxSelection) {
       this.isInvalid = true;
-      this.statusMessage = `Please select at most ${this.maxSelection} energy card(s).`;
-      setTimeout(() => this.statusMessage = '', 3000);
+      this.statusMessage = 'PROMPT_ENERGY_LIMIT';
       return;
-    }
-
-    // Show selection count in UI
-    if (this.selectedEnergies.length > 0) {
-      const countDisplay = this.maxSelection !== undefined
-        ? `${this.selectedEnergies.length}/${this.maxSelection}`
-        : this.selectedEnergies.length.toString();
-
     }
 
     // Check for blocked energy cards
@@ -381,8 +358,7 @@ export class PromptDiscardEnergyComponent implements OnInit {
       // If validation failed but min/max constraints are met, it might be due to other constraints
       if (!isValid && this.selectedEnergies.length >= this.minSelection &&
         (this.maxSelection === undefined || this.selectedEnergies.length <= this.maxSelection)) {
-        this.statusMessage = 'This energy combination is not valid. Try different energy cards.';
-        setTimeout(() => this.statusMessage = '', 3000);
+        this.statusMessage = 'PROMPT_ENERGY_COMBINATION_INVALID';
       }
     } catch (error) {
       this.isInvalid = true;
@@ -404,20 +380,7 @@ export class PromptDiscardEnergyComponent implements OnInit {
     // Clear selections
     this.selectedEnergies = [];
     this.availableEnergies = [];
-    this.isInvalid = true;
-
-
-  }
-
-  public isEnergySelected(energy: Card): boolean {
-    if (!this.selectedPokemon) return false;
-
-    return this.selectedEnergies.some(e =>
-      e.card === energy &&
-      e.pokemon.target.player === this.selectedPokemon?.target.player &&
-      e.pokemon.target.slot === this.selectedPokemon?.target.slot &&
-      e.pokemon.target.index === this.selectedPokemon?.target.index
-    );
+    this.validateSelection();
   }
 
   public confirm(): void {
@@ -427,7 +390,7 @@ export class PromptDiscardEnergyComponent implements OnInit {
     for (const selection of this.selectedEnergies) {
       const target = selection.pokemon.target;
       if (this.isTargetBlocked(target) || this.getBlockedIndices(target).includes(selection.originalIndex)) {
-        this.statusMessage = 'Cannot discard this energy card. Try another.';
+        this.statusMessage = 'PROMPT_ENERGY_COMBINATION_INVALID';
         return;
       }
     }

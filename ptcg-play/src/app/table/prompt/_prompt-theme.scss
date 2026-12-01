@@ -16,29 +16,15 @@
 
     }
 
-    .mat-raised-button {
+    .mat-raised-button:not(:disabled) {
       background-color: var(--ptcg-accent);
       color: var(--ptcg-accent-contrast);
-      border-radius: 16px;
+      border-radius: var(--ptcg-radius-pill);
       margin-bottom: 6px;
       margin-top: 4px;
     }
 
-    .ptcg-prompt-container {
-      background: var(--ptcg-surface);
-      border-radius: 10px;
-      border: 1px solid var(--ptcg-border);
-    }
-
-    .mat-dialog-container {
-      background: var(--ptcg-surface);
-      border-radius: 12px;
-      border: 1px solid var(--ptcg-border);
-      box-shadow: 0 20px 40px rgba(0, 0, 0, 0.3);
-      backdrop-filter: blur(10px);
-      font-family: 'Urbanist', sans-serif;
-      padding: 0;
-    }
+    .mat-raised-button:not(:disabled):hover { background-color: var(--ptcg-accent-hover); }
   }
 
   ptcg-cards-container .ptcg-cards-container,

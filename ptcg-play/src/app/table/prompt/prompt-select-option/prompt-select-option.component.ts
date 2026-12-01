@@ -3,6 +3,7 @@ import { TranslateService } from '@ngx-translate/core';
 
 import { GameService } from '../../../api/services/game.service';
 import { LocalGameState } from '../../../shared/session/session.interface';
+import { gameOptionLabel } from '../../../shared/services/game-copy';
 import { SelectOptionPrompt } from 'ptcg-server';
 
 @Component({
@@ -15,9 +16,7 @@ export class PromptSelectOptionComponent {
   @Input() set prompt(prompt: SelectOptionPrompt) {
     this.promptId = prompt.id;
     this.message = prompt.message;
-    this.options = prompt.values.map(value => {
-      return this.translate.instant(value);
-    });
+    this.options = prompt.values.map(value => gameOptionLabel(this.translate, value, this.message));
     this.allowCancel = prompt.options.allowCancel;
     this.disabled = prompt.options.disabled || [];
     this.result = -1;
@@ -42,11 +41,14 @@ export class PromptSelectOptionComponent {
   }
 
   public selectOption(index: number) {
+    if (this.gameState.deleted || !Number.isInteger(index) || index < 0
+      || index >= this.options.length || this.disabled[index]) { return; }
     this.result = index;
     this.confirm();
   }
 
   public cancel() {
+    if (!this.allowCancel || this.gameState.deleted) { return; }
     const gameId = this.gameState.gameId;
     const id = this.promptId;
     this.gameService.resolvePrompt(gameId, id, null);
@@ -57,4 +59,4 @@ export class PromptSelectOptionComponent {
     const id = this.promptId;
     this.gameService.resolvePrompt(gameId, id, this.result);
   }
-} 
+}

@@ -1,22 +1,59 @@
-<h2 mat-dialog-title translate>
-  <!-- CARDS_LIST_OF_CARDS -->
-</h2>
+<section *ngIf="pile; else cardListView" class="pile-view">
+  <header class="pile-header">
+    <div class="pile-heading">
+      <span *ngIf="pile.ownerName" class="pile-owner">{{ pile.ownerName }}</span>
+      <h2 mat-dialog-title>{{ (pile.kind === 'deck' ? 'TABLE_ZONE_DECK' : 'CARDS_PILE_DISCARD') | translate }}</h2>
+    </div>
+    <div *ngIf="pileFilters.length" class="pile-filters" role="group" [attr.aria-label]="'CARDS_PILE_FILTER' | translate">
+      <button *ngFor="let filter of pileFilters" type="button" class="pile-filter"
+        [attr.aria-pressed]="filter.type === activeFilter" (click)="selectPileFilter(filter.type); pileContent.scrollTop = 0">
+        <span>{{ filter.label | translate }}</span>
+        <span class="pile-filter-count">{{ filter.count }}</span>
+      </button>
+    </div>
+  </header>
 
-<mat-dialog-content>
-  <div style="margin-bottom: 10px;">
-    <label>
-      <input type="checkbox" [(ngModel)]="sortDiscards" (change)="onSortDiscardsChange()" />
-      Sort
-    </label>
+  <div #pileContent class="pile-content">
+    <div *ngIf="pileCards.length; else emptyPile" class="pile-grid">
+      <button *ngFor="let entry of pileCards" #thumbnail type="button" class="pile-card" (click)="showCardInfo(entry.card, thumbnail)"
+        [attr.aria-label]="facedown ? ('TABLE_CARD_FACE_DOWN' | translate) : entry.count > 1
+          ? ('TABLE_HAND_COPIES' | translate: { name: entry.card.name, count: entry.count }) : entry.card.name">
+        <ptcg-card [card]="entry.card" [artworksContext]="facedown ? null : cardList" [cardback]="facedown"
+          [showCardName]="false" aria-hidden="true"></ptcg-card>
+        <span *ngIf="entry.count > 1" class="pile-copy-count" aria-hidden="true">{{ entry.count }}</span>
+      </button>
+    </div>
+    <ng-template #emptyPile>
+      <p class="pile-empty" role="status" translate>CARDS_PILE_EMPTY_FILTER</p>
+    </ng-template>
   </div>
 
-  <ptcg-card-list-pane [selected]="card" [cardList]="cardList" [facedown]="facedown" (cardClick)="showCardInfo($event)">
-  </ptcg-card-list-pane>
-</mat-dialog-content>
+  <footer class="pile-footer">
+    <button type="button" class="pile-close" (click)="close()" cdkFocusInitial
+      [style.visibility]="previewOpen ? 'hidden' : null"
+      [attr.aria-label]="'BUTTON_CLOSE' | translate" [title]="'BUTTON_CLOSE' | translate">
+      <span aria-hidden="true">×</span>
+    </button>
+  </footer>
+</section>
 
-<mat-dialog-actions>
-  <span class="ptcg-u-spacer"></span>
-  <button mat-raised-button (click)="close()">
-    {{ 'BUTTON_CLOSE' | translate }}
-  </button>
-</mat-dialog-actions>
+<ng-template #cardListView>
+  <h2 mat-dialog-title translate>CARDS_LIST_OF_CARDS</h2>
+
+  <mat-dialog-content>
+    <div style="margin-bottom: 10px;">
+      <label>
+        <input type="checkbox" [(ngModel)]="sortDiscards" (change)="onSortDiscardsChange()" />
+        {{ 'CARDS_SORT' | translate }}
+      </label>
+    </div>
+
+    <ptcg-card-list-pane [selected]="card" [cardList]="cardList" [facedown]="facedown" (cardClick)="showCardInfo($event)">
+    </ptcg-card-list-pane>
+  </mat-dialog-content>
+
+  <mat-dialog-actions>
+    <span class="ptcg-u-spacer"></span>
+    <button mat-raised-button (click)="close()">{{ 'BUTTON_CLOSE' | translate }}</button>
+  </mat-dialog-actions>
+</ng-template>

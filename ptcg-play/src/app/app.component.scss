@@ -8,21 +8,16 @@
 }
 
 ::ng-deep .mat-dialog-container {
-  background: var(--ptcg-surface);
-  border: 1px solid var(--ptcg-border);
-  box-shadow: 0 20px 40px rgba(0, 0, 0, 0.3);
-  backdrop-filter: blur(10px);
-  font-family: 'Urbanist', sans-serif;
-
   .mat-dialog-actions {
     color: var(--ptcg-text);
     caret-color: var(--ptcg-text);
   }
 
-  .mat-raised-button {
+  .mat-raised-button:not(:disabled) {
     background-color: var(--ptcg-accent);
     color: var(--ptcg-accent-contrast);
-    border-radius: 16px;
+
+    &:hover { background-color: var(--ptcg-accent-hover); }
   }
 
   .ptcg-card-list-pane {
@@ -32,8 +27,6 @@
 
 // Style the dropdown panel
 ::ng-deep .mat-select-panel {
-  background: var(--ptcg-surface);
-  border-radius: 16px;
   margin-top: 40px;
 
   .mat-option {

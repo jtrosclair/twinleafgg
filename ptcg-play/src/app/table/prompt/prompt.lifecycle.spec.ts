@@ -1,5 +1,7 @@
-import { CardType, ChooseEnergyPrompt, GameMessage } from 'ptcg-server';
+import { CardList, CardType, ChooseEnergyPrompt, ChoosePrizePrompt, GameMessage, Player, SelectOptionPrompt, State } from 'ptcg-server';
 import { PromptChooseEnergyComponent } from './prompt-choose-energy/prompt-choose-energy.component';
+import { PromptChoosePrizeComponent } from './prompt-choose-prize/prompt-choose-prize.component';
+import { PromptSelectOptionComponent } from './prompt-select-option/prompt-select-option.component';
 import { PromptComponent } from './prompt.component';
 
 describe('prompt restoration lifecycle', () => {
@@ -85,6 +87,68 @@ describe('prompt restoration lifecycle', () => {
     flush();
     expect(component.prompt).toBeUndefined();
     expect(detectChanges).not.toHaveBeenCalled();
+  });
+});
+
+describe('Prize card choices', () => {
+  it('reads the requested player’s prizes, skips gaps in the wire indexes, and keeps choices during inspection', () => {
+    const game = jasmine.createSpyObj('game', ['resolvePrompt', 'setPromptMinimized']);
+    const component = new PromptChoosePrizeComponent(game);
+    const state = new State();
+    const player = new Player();
+    const opponent = new Player();
+    player.id = 8;
+    opponent.id = 9;
+    const privatePrize = Object.assign(new CardList(), { cards: [{}] });
+    const publicPrize = Object.assign(new CardList(), { cards: [{}], isPublic: true });
+    player.prizes = [publicPrize];
+    opponent.prizes = [privatePrize, new CardList(), publicPrize];
+    state.players = [player, opponent];
+    component.gameState = { state, gameId: 3, localId: 1 } as any;
+    component.prompt = new ChoosePrizePrompt(player.id, GameMessage.CHOOSE_PRIZE_CARD, {
+      blocked: [0], useOpponentPrizes: true
+    });
+    component.prompt.id = 7;
+    component.ngOnChanges({ prompt: {} } as any);
+
+    const [blocked, empty, available] = component.slots;
+    expect(blocked.prize).toBe(privatePrize);
+    expect(blocked.faceDown).toBe(true);
+    expect(empty.index).toBe(-1);
+    expect(available.faceDown).toBe(false);
+    component.toggle(blocked);
+    component.toggle(empty);
+    component.confirm();
+    expect(game.resolvePrompt).not.toHaveBeenCalled();
+    component.toggle(available);
+    component.minimize();
+    expect(game.setPromptMinimized).toHaveBeenCalledWith(1, true);
+    component.ngOnChanges({ gameState: {} } as any);
+    expect(component.isSelected(available)).toBe(true);
+    component.confirm();
+    expect(game.resolvePrompt).toHaveBeenCalledWith(3, 7, [1]);
+  });
+});
+
+describe('Direct option prompts', () => {
+  it('only dispatches enabled options or a cancellation the prompt allows', () => {
+    const game = jasmine.createSpyObj('game', ['resolvePrompt']);
+    const component = new PromptSelectOptionComponent(game, { instant: (key: string) => key } as any);
+    component.gameState = { gameId: 5 } as any;
+    const prompt = new SelectOptionPrompt(8, GameMessage.CHOOSE_OPTION, ['First', 'Second'], {
+      allowCancel: false, disabled: [true, false]
+    });
+    prompt.id = 12;
+    component.prompt = prompt;
+    component.selectOption(0);
+    component.cancel();
+    expect(game.resolvePrompt).not.toHaveBeenCalled();
+    component.selectOption(1);
+    expect(game.resolvePrompt).toHaveBeenCalledWith(5, 12, 1);
+    prompt.options.allowCancel = true;
+    component.prompt = prompt;
+    component.cancel();
+    expect(game.resolvePrompt).toHaveBeenCalledWith(5, 12, null);
   });
 });
 

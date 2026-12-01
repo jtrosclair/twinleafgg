@@ -6,6 +6,7 @@ import { StateSerializer } from '../game/serializer/state-serializer';
 import { compactSerializedState } from '../game/serializer/compact-state';
 import { Action } from '../game/store/actions/action';
 import { PassTurnAction } from '../game/store/actions/game-actions';
+import { CardTarget } from '../game/store/actions/play-card-action';
 import { ResolvePromptAction } from '../game/store/actions/resolve-prompt-action';
 import { Card } from '../game/store/card/card';
 import { CheckHpEffect, CheckPokemonTypeEffect } from '../game/store/effects/check-effects';
@@ -67,7 +68,9 @@ export class ClientSimulator implements StoreHandler {
   private decisions: { number: number; value: PuzzleDecision }[] = [];
   private decisionNumber = 0;
 
-  constructor(private notify?: (state: State) => void) {
+  private knockedOutCardIds?: Set<number>;
+
+  constructor(private notify?: (state: State, knockedOutCardIds: readonly number[]) => void) {
     ensureClientCards();
     const options: SimpleBotOptions = {
       tactics: [],
@@ -90,8 +93,29 @@ export class ClientSimulator implements StoreHandler {
     return this.state.players[1]?.id ?? 2;
   }
 
+  public getHandPlayTargets(handIndex: number): CardTarget[] {
+    return this.complete ? [] : this.store.getHandPlayTargets(this.humanPlayerId, handIndex);
+  }
+
+  public canStartRetreat(): boolean {
+    return !this.complete && this.store.canStartRetreat(this.humanPlayerId);
+  }
+
+  public getRetreatCost(playerId: number) {
+    return this.store.getRetreatCost(playerId);
+  }
+
+  public getPokemonActions(target: CardTarget, attacks: string[], abilities: string[]) {
+    return this.complete ? { attacks: [], abilities: [] }
+      : this.store.getPokemonActions(this.humanPlayerId, target, attacks, abilities);
+  }
+
   /** Store callbacks are settled synchronously before publishing a single update. */
   public onStateChange(state: State): void { }
+
+  public onPokemonKnockedOut(cardId: number): void {
+    this.knockedOutCardIds?.add(cardId);
+  }
 
   public loadSnapshot(options: SnapshotOptions): State {
     return this.restoreSnapshot(options, []);
@@ -132,7 +156,7 @@ export class ClientSimulator implements StoreHandler {
       if (options.readOnly) {
         // This snapshot is for display and has no playable continuation.
         this.store.state = state;
-        this.notify?.(state);
+        this.notify?.(state, []);
         return state;
       }
       this.store.restoreState(state);
@@ -160,19 +184,23 @@ export class ClientSimulator implements StoreHandler {
       ? undefined : this.getStateData();
     const decision = this.snapshotOptions.capturePuzzleDecisions ? describePuzzleDecision(this.state, action) : undefined;
     const decisionNumber = this.decisionNumber;
-    this.store.state = this.store.dispatch(action, 4);
-    if (decision) {
-      this.decisions.push({ number: this.decisionNumber++, value: decision });
-      if (this.decisions.length > 120) { this.decisions.shift(); }
-    }
-    if (previous !== undefined) {
-      this.history.push({ stateData: previous, decisionNumber });
-      if (this.history.length > 30) {
-        this.history.shift();
+    const knockedOutCardIds = new Set<number>();
+    this.knockedOutCardIds = knockedOutCardIds;
+    try {
+      this.store.state = this.store.dispatch(action, 4);
+      if (decision) {
+        this.decisions.push({ number: this.decisionNumber++, value: decision });
+        if (this.decisions.length > 120) { this.decisions.shift(); }
       }
+      if (previous !== undefined) {
+        this.history.push({ stateData: previous, decisionNumber });
+        if (this.history.length > 30) { this.history.shift(); }
+      }
+      this.settle();
+    } finally {
+      this.knockedOutCardIds = undefined;
     }
-    this.settle();
-    return this.publish();
+    return this.publish([...knockedOutCardIds]);
   }
 
   public resolvePrompt(id: number, result: any): State {
@@ -377,7 +405,7 @@ export class ClientSimulator implements StoreHandler {
     throw new Error('The dummy opponent cannot resolve prompt: ' + prompt.type);
   }
 
-  private publish(): State {
+  private publish(knockedOutCardIds: readonly number[] = []): State {
     for (const player of this.state.players) {
       for (const list of [player.active, ...player.bench]) {
         if (list.getPokemonCard()) {
@@ -390,7 +418,7 @@ export class ClientSimulator implements StoreHandler {
         }
       }
     }
-    this.notify?.(this.state);
+    this.notify?.(this.state, knockedOutCardIds);
     return this.state;
   }
 }

@@ -23,10 +23,11 @@ export function showNativeAppUpdate(window: Window): boolean {
   if (VERSION.test(params.get('appVersion') ?? '')) { return false; }
 
   const notice = window.document.getElementById('native-app-update');
-  if (!notice) { return false; }
+  // Require a replacement only on platforms where it is publicly available.
   const platform = storePlatform(window, params.get('appPlatform'));
+  if (!notice || platform !== 'ios') { return false; }
   notice.querySelectorAll<HTMLElement>('[data-app-store]').forEach(link => {
-    link.hidden = platform !== null && link.dataset.appStore !== platform;
+    link.hidden = link.dataset.appStore !== platform;
   });
   notice.hidden = false;
   window.document.title = 'Update PrizeMap';

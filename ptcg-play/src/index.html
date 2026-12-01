@@ -4,7 +4,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="prizemap-runtime-revision" content="2026-11-07-update-recovery-check-2.6.5">
-  <title>twinleaf.gg</title>
+  <title>PrizeMap Game State Viewer | Twinleaf</title>
+  <meta name="description" content="Load and play a saved Pokémon TCG board in the PrizeMap simulator powered by Twinleaf.">
+  <meta name="robots" content="noindex, nofollow">
   <base href="./">
   <script>
     // A stable public page can already select its immutable asset release.
@@ -21,7 +23,6 @@
       }
     })();
   </script>
-  <script src="simulator-static.js"></script>
 
   <script>
     // Apply the embedded-app preference before Angular and its styles load.
@@ -37,11 +38,16 @@
       } catch (error) {
         // Storage can be unavailable in private or restricted WebViews.
       }
+      if (window.parent !== window) {
+        var hostTheme = new URLSearchParams(location.search).get('prizemapTheme');
+        if (hostTheme === 'light' || hostTheme === 'dark') { theme = hostTheme; }
+      }
       document.documentElement.setAttribute('data-theme', theme);
       document.documentElement.style.colorScheme = theme;
     })();
   </script>
 
+  <script src="simulator-static.js"></script>
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <link rel="icon" type="image/x-icon" href="favicon.ico">
   <style>
@@ -144,6 +150,12 @@
     </div>
   </main>
   <ptcg-app></ptcg-app>
+  <noscript>
+    <main>
+      <h1>PrizeMap Game State Viewer</h1>
+      <p>Enable JavaScript to load and play a saved Pokémon TCG board.</p>
+    </main>
+  </noscript>
 </body>
 
 </html>

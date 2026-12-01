@@ -144,6 +144,39 @@ describe('client-side snapshot GameService', () => {
     return gameId;
   }
 
+  it('queries hand placement and retreat without publishing state or changing undo history', () => {
+    const gameId = load();
+    const initial = session.session.gameStates[0];
+    const activeId = initial.state.players[0].active.getPokemonCard()!.id;
+    const handId = initial.state.players[0].hand.cards[0].id;
+    const target = { player: PlayerType.BOTTOM_PLAYER, slot: SlotType.BENCH, index: 0 };
+
+    expect(service.getHandPlayTargets(gameId, 0)).toEqual([target]);
+    expect(service.getHandPlayTargets(gameId + 1, 0)).toEqual([]);
+    expect(service.canStartRetreat(gameId)).toBe(false);
+    expect(service.getRetreatCost(gameId, initial.state.players[0].id)).toEqual([]);
+    expect(service.getRetreatCost(gameId + 1, initial.state.players[0].id)).toBeUndefined();
+    expect(session.session.gameStates[0]).toBe(initial);
+    service.canUndo(gameId).subscribe(canUndo => expect(canUndo).toBe(false));
+
+    service.playCardAction(gameId, 0, target);
+    const withBench = session.session.gameStates[0];
+    expect(withBench.state.players[0].bench[0].getPokemonCard()!.id).toBe(handId);
+    expect(service.canStartRetreat(gameId)).toBe(true);
+    expect(session.session.gameStates[0]).toBe(withBench);
+
+    service.startRetreat(gameId);
+    const prompt = session.session.gameStates[0].state.prompts.find(item => item.result === undefined);
+    expect(prompt instanceof ChoosePokemonPrompt).toBe(true);
+    expect(service.getHandPlayTargets(gameId, 0)).toEqual([]);
+    expect(service.canStartRetreat(gameId)).toBe(false);
+    expect(service.getRetreatCost(gameId, initial.state.players[0].id)).toEqual([]);
+    service.resolvePrompt(gameId, prompt!.id, [target]);
+    const player = session.session.gameStates[0].state.players[0];
+    expect(player.active.getPokemonCard()!.id).toBe(handId);
+    expect(player.bench[0].getPokemonCard()!.id).toBe(activeId);
+  });
+
   function createTable(): TableComponent {
     const localId = session.session.gameStates[0].localId;
     const dialog = jasmine.createSpyObj('dialog', ['open']);
@@ -178,7 +211,7 @@ describe('client-side snapshot GameService', () => {
     expect('users' in session.session).toBe(false);
     expect(session.session.gameStates[0].clientSide).toBe(true);
     expect(messages('StateUpdate').length).toBe(1);
-    service.reorderHandAction(gameId, [1, 0]);
+    service.reorderBenchAction(gameId, 0, 0);
     service.passTurnAction(gameId);
     service.passTurnAction(gameId); // A completed turn rejects further actions locally.
     expect(messages('TurnEnd').length).toBe(1);
@@ -205,7 +238,7 @@ describe('client-side snapshot GameService', () => {
     expect(table.gameState.boardReadOnly).toBe(true);
     expect(table.canUndoBackend).toBe(false);
     expect(table.canEndTurn()).toBe(false);
-    service.reorderHandAction(gameId, [1, 0]);
+    service.reorderBenchAction(gameId, 0, 0);
     service.pushStateChange(gameId, initial);
     service.undo(gameId);
     expect(table.gameState.stateData).toBe(loss);
@@ -264,26 +297,6 @@ describe('client-side snapshot GameService', () => {
     expect(messages('TurnEnd')).toEqual([]);
   });
 
-  it('preserves hint capture on reset and publishes an empty trace with the reset board', () => {
-    service.createGameFromState(snapshot, undefined, { capturePuzzleDecisions: true }).subscribe();
-    const { gameId, stateData } = session.session.gameStates[0];
-    service.ability(gameId, 'Reset prompt', { player: PlayerType.BOTTOM_PLAYER, slot: SlotType.ACTIVE, index: 0 });
-    expect(messages('StateUpdate').slice(-1)[0].data.hintContext.decisions.length).toBeGreaterThan(0);
-    expect(messages('StateUpdate').slice(-1)[0].data.hintContext.undoStateData).toBe(stateData);
-
-    bridge.postMessage.calls.reset();
-    service.resetGame(gameId);
-    expect(messages('UndoDetected').length).toBe(1);
-    const [update] = messages('StateUpdate');
-    expect(update.data.stateData).toBe(stateData);
-    expect(update.data.hintContext).toEqual(jasmine.objectContaining({
-      version: 1, decisions: [], undoStateData: null,
-    }));
-
-    service.requestPuzzleHintState(gameId);
-    expect(messages('StateUpdate').length).toBe(2);
-  });
-
   it('publishes the initial isolated snapshot without repeating its state roundtrip', () => {
     const serialize = spyOn(StateSerializer.prototype, 'serialize').and.callThrough();
     const deserialize = spyOn(StateSerializer.prototype, 'deserialize').and.callThrough();
@@ -323,7 +336,7 @@ describe('client-side snapshot GameService', () => {
     expect(session.session.gameStates[0].stateData).toBe(baseline);
     expect(session.session.gameStates[0].state.players[0].name).toBe('Pokémon 🃏');
     expect(session.session.gameStates[0].state.players.map(player => player.id)).toEqual([43, 42]);
-    service.reorderHandAction(gameId!, [1, 0]);
+    service.reorderBenchAction(gameId!, 0, 0);
     service.pushStateChange(gameId!, baseline);
     expect(session.session.gameStates[0].stateData).toBe(baseline);
     service.passTurnAction(gameId!);
@@ -397,7 +410,7 @@ describe('client-side snapshot GameService', () => {
   it('rejects invalid compressed replacements without changing the current selection, game or reset baseline', () => {
     const gameId = load();
     const baseline = session.session.gameStates[0].stateData;
-    service.reorderHandAction(gameId, [1, 0]);
+    service.reorderBenchAction(gameId, 0, 0);
     const progressed = session.session.gameStates[0].stateData;
     const target = { player: PlayerType.BOTTOM_PLAYER, slot: SlotType.ACTIVE, index: 0 };
     board.startBoardSelection(new ChoosePokemonPrompt(43, GameMessage.CHOOSE_POKEMON,
@@ -530,7 +543,7 @@ describe('client-side snapshot GameService', () => {
     const originalOrder = initial.state.players.map(player => ({
       id: player.id, hand: player.hand.cards.map(card => card.id), deck: player.deck.cards.map(card => card.id)
     }));
-    service.reorderHandAction(gameId, [1, 0]);
+    service.reorderBenchAction(gameId, 0, 0);
     service.playCardAction(gameId, 0, { player: PlayerType.BOTTOM_PLAYER, slot: SlotType.BENCH, index: 0 });
     expect(session.session.gameStates[0].state.players[0].hand.cards.length).toBe(1);
     service.canUndo(gameId).subscribe(canUndo => expect(canUndo).toBe(true));
@@ -600,7 +613,7 @@ describe('client-side snapshot GameService', () => {
     const initial = session.session.gameStates[0].state;
     expect(initial.activePlayer).toBe(0);
     expect(initial.turn).toBeGreaterThan(imported.turn);
-    service.reorderHandAction(gameId, initial.players[0].hand.cards.map((_, index, cards) => cards.length - 1 - index));
+    service.reorderBenchAction(gameId, 0, 0);
     service.resetGame(gameId);
     expect(session.session.gameStates[0].stateData).toBe(baseline);
     expect(session.session.gameStates[0].stateData).not.toBe(importedData);
@@ -662,47 +675,10 @@ describe('client-side snapshot GameService', () => {
     expectNoTransport();
   });
 
-  it('reuses the catalogue and gives a switched puzzle its own clean history, prompts and Reset baseline', () => {
-    const firstId = load();
-    const first = session.session.gameStates[0];
-    const catalogue = StateSerializer.knownCards;
-    service.playCardAction(firstId, 0, { player: PlayerType.BOTTOM_PLAYER, slot: SlotType.BENCH, index: 0 });
-    service.canUndo(firstId).subscribe(canUndo => expect(canUndo).toBe(true));
-    service.setPromptMinimized(first.localId, true);
-
-    const next = new StateSerializer().deserialize(new Base64().decode(snapshot));
-    next.turn = 9;
-    next.players[0].hand.cards.reverse();
-    let secondId: number;
-    service.createGameFromState(new Base64().encode(new StateSerializer().serialize(next)),
-      undefined, { closeDialogs: true }).subscribe(game => secondId = game.gameId);
-    const second = session.session.gameStates[0];
-    expect(StateSerializer.knownCards).toBe(catalogue);
-    expect(second.gameId).not.toBe(firstId);
-    expect(second.localId).not.toBe(first.localId);
-    expect(second.stateData).not.toBe(first.stateData);
-    expect(second.state.turn).toBe(9);
-    expect(second.promptMinimized).toBe(false);
-    expect(second.state.prompts).toEqual([]);
-    expect(dialog.closeAll.calls.count()).toBe(1);
-    service.canUndo(secondId).subscribe(canUndo => expect(canUndo).toBe(false));
-
-    const updates = messages('StateUpdate').length;
-    service.resetGame(firstId);
-    service.passTurnAction(firstId);
-    expect(messages('StateUpdate').length).toBe(updates);
-    service.passTurnAction(secondId);
-    service.resetGame(secondId);
-    expect(session.session.gameStates[0].stateData).toBe(second.stateData);
-    expect(session.session.gameStates[0].state.turn).toBe(9);
-    service.canUndo(secondId).subscribe(canUndo => expect(canUndo).toBe(false));
-    expectNoTransport();
-  });
-
   it('preserves a playable puzzle and its reset baseline when a replacement snapshot is invalid', () => {
     const gameId = load();
     const baseline = session.session.gameStates[0].stateData;
-    service.reorderHandAction(gameId, [1, 0]);
+    service.reorderBenchAction(gameId, 0, 0);
     const progressed = session.session.gameStates[0].stateData;
     let rejected = false;
     service.createGameFromState('invalid').subscribe({
@@ -791,7 +767,7 @@ describe('client-side snapshot GameService', () => {
     expect(gameId).not.toBe(table.gameState.localId);
     expect(table.canEndTurn()).toBe(true);
     expect(table.canUndoBackend).toBe(false);
-    service.reorderHandAction(gameId, [1, 0]);
+    service.reorderBenchAction(gameId, 0, 0);
     expect(table.canUndoBackend).toBe(true);
     await table.endTurn();
     expect(table.gameState.turnComplete).toBe(true);
@@ -811,7 +787,7 @@ describe('client-side snapshot GameService', () => {
   it('blocks turn and undo controls while a prompt is awaiting an answer', () => {
     const gameId = load();
     const table = createTable();
-    service.reorderHandAction(gameId, [1, 0]);
+    service.reorderBenchAction(gameId, 0, 0);
     const previousUpdates = messages('StateUpdate').length;
     table.gameState.state.prompts = [{ result: undefined, playerId: session.session.clientId } as any];
     expect(table.canEndTurn()).toBe(false);
@@ -907,8 +883,7 @@ describe('client-side snapshot GameService', () => {
       expect(canDragNestBall()).toBe(false);
       // A harmless publication clones the prompt, but it is still the same
       // outstanding choice and must retain the board-selection drag lock.
-      const before = session.session.gameStates[0];
-      service.reorderHandAction(game.gameId, before.state.players[0].hand.cards.map((_, index) => index));
+      service.reorderBenchAction(game.gameId, 0, 0);
       const samePrompt = session.session.gameStates[0].state.prompts.find(item => item.result === undefined)!;
       expect(samePrompt).not.toBe(prompt);
       expect(samePrompt.id).toBe(prompt.id);

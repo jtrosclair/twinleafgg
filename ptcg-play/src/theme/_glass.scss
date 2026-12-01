@@ -1,0 +1,117 @@
+// PrizeMap Glass B3 follows the web glass tokens and the native glass-b3 palette.
+// The playmat uses the same neutral workspace palette as the web board editor.
+:root {
+  --ptcg-board-background-size: 80px auto;
+  --ptcg-board-background-repeat: repeat;
+  --ptcg-board-background-position: center;
+  --ptcg-radius-field: 14px;
+  --ptcg-radius-group: 24px;
+  --ptcg-radius-menu: 30px;
+  --ptcg-radius-pill: 999px;
+  --ptcg-app-surface: var(--ptcg-page);
+  --ptcg-input: var(--ptcg-surface);
+  --ptcg-accent-contrast: #fff;
+  --ptcg-overlay: var(--ptcg-glass-scrim);
+  --ptcg-player-outline: #3689e6;
+  --ptcg-opponent-outline: #dc545b;
+  --ptcg-on-team: #111117;
+
+  // The card selector shares the simulator's Glass B3 surfaces and actions.
+  --prizemap-surface: var(--ptcg-surface);
+  --prizemap-surface-muted: var(--ptcg-surface-muted);
+  --prizemap-surface-raised: var(--ptcg-surface-raised);
+  --prizemap-border: var(--ptcg-border);
+  --prizemap-border-strong: var(--ptcg-border-strong);
+  --prizemap-text: var(--ptcg-text);
+  --prizemap-text-muted: var(--ptcg-text-muted);
+  --prizemap-accent: var(--ptcg-accent);
+  --prizemap-accent-hover: var(--ptcg-accent-hover);
+  --prizemap-accent-text: var(--ptcg-focus);
+  --prizemap-on-accent: var(--ptcg-accent-contrast);
+  --prizemap-disabled: var(--ptcg-surface-muted);
+  --prizemap-disabled-text: var(--ptcg-text-muted);
+  --prizemap-overlay: var(--ptcg-glass-scrim);
+}
+
+:root,
+html[data-theme='dark'] {
+  color-scheme: dark;
+  --ptcg-board-surface: #141415;
+  --ptcg-board-background-image: url(~src/assets/board-background.svg);
+  --ptcg-page: #000;
+  --ptcg-surface: #1c1c1e;
+  --ptcg-surface-raised: #252527;
+  --ptcg-surface-muted: #2c2c2e;
+  --ptcg-text: #fafafa;
+  --ptcg-text-secondary: #c7c7cc;
+  --ptcg-text-muted: #a0a0a7;
+  --ptcg-border: #38383a;
+  --ptcg-border-strong: #77777e;
+  --ptcg-accent: #7c3aed;
+  --ptcg-accent-hover: #6d28d9;
+  --ptcg-accent-soft: rgb(124 58 237 / 0.24);
+  --ptcg-focus: #c4b5fd;
+  --ptcg-success: #86efac;
+  --ptcg-success-surface: #0d1b17;
+  --ptcg-danger: #fca5a5;
+  --ptcg-danger-surface: #251015;
+  --ptcg-danger-border: #a04d61;
+  --ptcg-warning: #fde68a;
+  --ptcg-warning-surface: #211d0e;
+  --ptcg-player-tint: rgb(54 137 230 / 0.06);
+  --ptcg-opponent-tint: rgb(220 84 91 / 0.06);
+
+  --ptcg-glass-scrim: rgb(0 0 0 / 0.58);
+  --ptcg-glass-stroke: rgb(255 255 255 / 0.14);
+  --ptcg-glass-highlight: rgb(255 255 255 / 0.13);
+  --ptcg-glass-selected: rgb(255 255 255 / 0.12);
+  --ptcg-glass-pressed: rgb(255 255 255 / 0.20);
+  --ptcg-glass-chrome: rgb(44 44 50 / 0.70);
+  --ptcg-glass-chrome-opaque: #28282c;
+  --ptcg-glass-menu: rgb(34 34 40 / 0.88);
+  --ptcg-glass-menu-opaque: #222228;
+  --ptcg-glass-shadow: 0 10px 30px rgb(0 0 0 / 0.26);
+
+  --prizemap-accent-light: #a78bfa;
+}
+
+html[data-theme='light'] {
+  color-scheme: light;
+  --ptcg-board-surface: #fafafa;
+  --ptcg-board-background-image: url(~src/assets/board-background-light.svg);
+  --ptcg-page: #f2f2f7;
+  --ptcg-surface: #fff;
+  --ptcg-surface-raised: #f8f8fa;
+  --ptcg-surface-muted: #e5e5ea;
+  --ptcg-text: #151518;
+  --ptcg-text-secondary: #48484d;
+  --ptcg-text-muted: #606066;
+  --ptcg-border: #d1d1d6;
+  --ptcg-border-strong: #777780;
+  --ptcg-accent: #6d28d9;
+  --ptcg-accent-hover: #5b21b6;
+  --ptcg-accent-soft: #ede5ff;
+  --ptcg-focus: #6d28d9;
+  --ptcg-success: #087f3e;
+  --ptcg-success-surface: #eaf7ef;
+  --ptcg-danger: #b42318;
+  --ptcg-danger-surface: #fdf0ef;
+  --ptcg-danger-border: #c96f67;
+  --ptcg-warning: #8a5800;
+  --ptcg-warning-surface: #fff6dc;
+  --ptcg-player-tint: rgb(54 137 230 / 0.08);
+  --ptcg-opponent-tint: rgb(220 84 91 / 0.08);
+
+  --ptcg-glass-scrim: rgb(15 12 25 / 0.42);
+  --ptcg-glass-stroke: rgb(26 22 40 / 0.14);
+  --ptcg-glass-highlight: rgb(255 255 255 / 0.84);
+  --ptcg-glass-selected: rgb(26 22 40 / 0.09);
+  --ptcg-glass-pressed: rgb(26 22 40 / 0.16);
+  --ptcg-glass-chrome: rgb(255 255 255 / 0.73);
+  --ptcg-glass-chrome-opaque: #fafafc;
+  --ptcg-glass-menu: rgb(255 255 255 / 0.92);
+  --ptcg-glass-menu-opaque: #fff;
+  --ptcg-glass-shadow: 0 10px 30px rgb(28 24 39 / 0.12);
+
+  --prizemap-accent-light: #6d28d9;
+}

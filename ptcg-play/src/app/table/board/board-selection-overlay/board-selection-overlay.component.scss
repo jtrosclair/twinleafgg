@@ -1,3 +1,5 @@
+@use '../../../../theme/glass-material' as glass;
+
 @import '../../../../theme/variables.scss';
 
 .ptcg-board-selection-overlay {
@@ -16,17 +18,14 @@
 }
 
 .ptcg-overlay-message {
-  background: #101219 !important;
-  border: 2px solid #459058 !important;
-  color: white !important;
-  border-radius: 32px !important;
+  @include glass.surface(menu);
+  border-radius: var(--ptcg-radius-pill);
   box-sizing: border-box;
   padding: 8px 24px;
   margin: 0;
   width: max-content;
   max-width: calc((100vw - 16px) / 0.75);
-  white-space: nowrap;
-  overflow-x: auto;
+  overflow-wrap: anywhere;
   text-align: center;
   pointer-events: none;
   position: fixed;
@@ -35,11 +34,8 @@
   transform: translateX(-50%) scale(0.75);
   transform-origin: top center;
   z-index: 1500;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2);
 
   p {
-    width: max-content;
-    min-width: 100%;
     margin: 4px 0;
     font-family: 'Segoe UI', sans-serif;
     font-weight: 500;
@@ -67,13 +63,15 @@
     &[color="primary"] {
       min-width: 120px;
       font-weight: bold;
-      background-color: #449058 !important;
-      border-radius: 200px;
+      border-radius: var(--ptcg-radius-pill);
+
+      &:enabled {
+        background-color: var(--ptcg-accent);
+        color: var(--ptcg-accent-contrast);
+      }
+      &:hover:enabled { background-color: var(--ptcg-accent-hover); }
     }
   }
 }
 
-.confirm-button {
-  transform: scale(1.1);
-  box-shadow: 0 0 12px rgba(68, 144, 88, 0.6);
-}
+.confirm-button { transform: scale(1.1); }

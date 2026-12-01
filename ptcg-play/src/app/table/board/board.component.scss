@@ -1,3 +1,5 @@
+@use '../../../theme/glass-material' as glass;
+
 @import '../../../theme/variables.scss';
 
 :host {
@@ -14,6 +16,13 @@
   overflow: hidden;
 }
 
+@media (min-width: 990px) and (min-height: 690px) {
+  :host(.effect-playmat) {
+    // Keep the prompt close to two rows of Actives and Benches on tall desktops.
+    max-height: calc(124px + 8 * var(--card-size));
+  }
+}
+
 .ptcg-board-outer-container {
   width: 100%;
   min-height: 100%;
@@ -23,6 +32,7 @@
 .ptcg-board-container {
   position: relative;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--board-gap, 8px);
   width: 100%;
   max-width: 1200px;
@@ -32,7 +42,7 @@
 .upside-down { transform: rotate(180deg); }
 
 .ptcg-board-player {
-  --bench-color: #3689e6;
+  --bench-color: var(--ptcg-player-outline);
   --bench-height: var(--bottom-bench-height);
   --bench-shift: var(--bottom-bench-shift);
   --zone-rail-height: min(156px, var(--bench-height));
@@ -47,7 +57,7 @@
   min-width: 0;
 
   &.upside-down {
-    --bench-color: #dc545b;
+    --bench-color: var(--ptcg-opponent-outline);
     --bench-card-size: var(--opponent-bench-card-size);
     --bench-height: var(--top-bench-height);
     --bench-shift: var(--top-bench-shift);
@@ -84,6 +94,7 @@
 }
 
 .ptcg-board-active {
+  --board-card-ui-width: calc(var(--active-card-size) * .94);
   grid-area: active;
 
   > ptcg-board-card, > .ptcg-board-drop-target {
@@ -100,6 +111,7 @@
 
 .ptcg-board-bench {
   --bench-gap: 6px;
+  --board-card-ui-width: var(--bench-card-size);
   grid-area: bench;
   display: grid;
   grid-template-columns: repeat(var(--bench-columns, 5), var(--bench-card-size));
@@ -109,8 +121,8 @@
   width: max-content;
   padding: 4px;
   border: 2px solid var(--bench-color);
-  border-radius: 0;
-  background: rgba(54, 137, 230, 0.04);
+  border-radius: var(--ptcg-radius-field);
+  background: var(--ptcg-player-tint);
 
   > ptcg-board-card, > .ptcg-board-drop-target {
     position: relative;
@@ -121,7 +133,7 @@
 
   > .bench-slot-empty { visibility: hidden; }
 
-  .upside-down & { background: rgba(220, 84, 91, 0.04); }
+  .upside-down & { background: var(--ptcg-opponent-tint); }
 
   &.ptcg-drop-highlight-visible {
     box-shadow: inset 0 0 12px var(--bench-color);
@@ -132,6 +144,8 @@
   display: block;
   width: 100%;
 }
+
+.ptcg-board-active > .ptcg-board-drop-target { position: relative; }
 
 ptcg-board-card.draggable { touch-action: none; }
 ptcg-board-zone-button { grid-area: prizes; align-self: center; justify-self: center; }
@@ -175,9 +189,6 @@ ptcg-board-zone-button.opponent-discard, ptcg-board-zone-button.player-discard {
 
   .upside-down .ptcg-board-bench { --bench-gap: 4px; }
 
-}
-
-:host(.compact-board:not(.landscape-board)) {
   .ptcg-board-outer-container { height: 100%; }
 
   .ptcg-board-container {
@@ -192,13 +203,18 @@ ptcg-board-zone-button.opponent-discard, ptcg-board-zone-button.player-discard {
   .ptcg-board-bench { align-self: start; }
 }
 
-:host(.landscape-board) {
-  .ptcg-board-container { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  ptcg-board-zone-button, ptcg-board-zone-button.opponent-discard, ptcg-board-zone-button.player-discard { grid-area: bench; top: auto; align-self: center; }
+:host(.scrollable-board) {
+  overflow: auto;
+  scrollbar-width: none;
+
+  .ptcg-board-outer-container {
+    min-width: var(--board-min-width);
+    min-height: var(--board-min-height);
+  }
 }
 
 .field-zone-button {
-  --zone-color: #3689e6;
+  @include glass.surface($shadow: 0 2px 6px rgb(0 0 0 / 0.08));
   display: flex;
   align-items: center;
   justify-content: center;
@@ -206,17 +222,15 @@ ptcg-board-zone-button.opponent-discard, ptcg-board-zone-button.player-discard {
   width: 76px;
   height: 32px;
   padding: 3px 6px;
-  border: 2px solid var(--zone-color);
-  border-radius: 0;
-  background: var(--ptcg-surface);
-  color: var(--ptcg-text);
+  border-radius: var(--ptcg-radius-pill);
   font: inherit;
   cursor: pointer;
 
   .field-zone-label { font-size: 10px; font-weight: 700; text-transform: uppercase; }
   .field-zone-total { font-size: 14px; font-weight: 800; }
-  &:focus-visible { outline: 2px solid var(--zone-color); outline-offset: 2px; }
-  &:hover:not(:disabled) { box-shadow: inset 0 0 12px var(--zone-color); }
+  &:focus-visible { @include glass.focus; }
+  &:hover:not(:disabled) { background-color: var(--ptcg-surface-muted); }
+  &:active:not(:disabled) { box-shadow: inset 0 0 0 100px var(--ptcg-glass-pressed); }
   &:disabled { opacity: 0.5; cursor: default; }
 }
 
@@ -229,13 +243,11 @@ ptcg-board-zone-button.opponent-discard, ptcg-board-zone-button.player-discard {
 .player-deck-count { top: var(--deck-top, 0px); }
 .player-end-turn {
   top: calc(var(--deck-top, 0px) - 50px);
-  background: #fff;
-  color: #1a202c;
-  &:hover:not(:disabled) { box-shadow: 0 0 0 1px var(--zone-color); }
+  &:not(:disabled) { color: var(--ptcg-focus); }
 }
 
 .board-shared-zones {
-  --stadium-size: calc(var(--card-size) * 1.15);
+  --stadium-size: min(calc(var(--card-size) * 1.15), var(--active-card-size));
   position: absolute;
   left: calc((100% - var(--active-card-size) - 12px) / 4);
   top: var(--shared-zone-y);
@@ -266,11 +278,11 @@ ptcg-board-zone-button.opponent-discard, ptcg-board-zone-button.player-discard {
   cursor: pointer;
 
   ptcg-card, ptcg-board-card { display: block; width: 100%; height: 100%; pointer-events: none; }
-  &:focus-visible { outline: 2px solid #3689e6; outline-offset: 2px; }
+  &:focus-visible { @include glass.focus; }
   &.stadium-empty {
-    border: 1px dashed currentColor;
-    border-radius: 4px;
-    opacity: 0.45;
+    border: 1px dashed var(--ptcg-border-strong);
+    border-radius: var(--ptcg-radius-field);
+    color: var(--ptcg-text-muted);
     font-size: 9px;
     text-transform: uppercase;
     cursor: default;
@@ -282,31 +294,43 @@ ptcg-board-zone-button.opponent-discard, ptcg-board-zone-button.player-discard {
   left: 50%;
   transform: translateX(-50%);
 }
-.opponent-lost { --zone-color: #dc545b; bottom: calc(100% + 6px); }
+.opponent-lost { bottom: calc(100% + 6px); }
 .player-lost { top: calc(100% + 6px); }
 
-:host(.landscape-board) {
-  --deck-top: 50px;
+.phantom-instruction { display: none; }
 
-  .board-shared-zones {
-    --stadium-size: 60px;
-    left: 22px;
-    top: calc(100% - var(--stadium-size) * #{$card-aspect-ratio} / 2 - 34px);
-    width: 60px;
+@media (max-width: 650px) and (orientation: portrait) {
+  :host(.phantom-playmat) {
+    .ptcg-board-player:not(.upside-down) .ptcg-board-bench {
+      position: relative;
+      row-gap: var(--phantom-instruction-gap);
+    }
+
+    .player-prizes, .player-discard {
+      --zone-rail-height: min(156px, calc(var(--bench-card-size) * #{$card-aspect-ratio} + 4px));
+      top: calc(var(--active-card-size) * #{$card-aspect-ratio} + var(--player-gap));
+    }
   }
-  .shared-stadium-pair {
-    // The shared zone is near the left edge in landscape; keep both halves tappable.
-    left: 8px;
-    transform: none;
-  }
-  .lost-zone-button {
-    left: 0;
-    transform: none;
-    width: 44px;
-    height: 28px;
-    padding: 2px;
-    gap: 3px;
-    .field-zone-label { font-size: 8px; }
-    .field-zone-total { font-size: 12px; }
+
+  .phantom-instruction {
+    @include glass.surface(menu, none);
+    display: block;
+    position: absolute;
+    z-index: 2;
+    top: calc(4px + var(--bench-card-size) * #{$card-aspect-ratio} + var(--phantom-instruction-gap) / 2);
+    left: 50%;
+    width: min(calc(100vw - 20px), 620px);
+    margin: 0;
+    padding: clamp(6px, 1.45vh, 14px) 10px;
+    transform: translate(-50%, -50%);
+    border-radius: var(--ptcg-radius-field);
+    text-align: center;
+    text-wrap: balance;
+    font-size: clamp(13px, 3.5vw, 19px);
+    font-weight: 700;
+    line-height: 1.2;
+    pointer-events: none;
+
+    span { display: block; max-width: 35ch; margin-inline: auto; }
   }
 }

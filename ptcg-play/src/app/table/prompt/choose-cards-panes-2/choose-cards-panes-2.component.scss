@@ -1,20 +1,52 @@
-@import '../../../../theme/variables.scss';
+@use '../../../../theme/glass-material' as glass;
 
-ptcg-card {
-  margin: map-get($padding, small);
-  width: map-get($ptcg-size, card);
+:host { display: block; }
 
-  &.unavailable {
-    opacity: $ptcg-disabled-opacity;
-  }
-
-  &:not(.unavailable) {
-    touch-action: none;
-  }
+.order-list {
+  display: grid;
+  gap: 6px;
 }
 
-dnd-sortable-list {
+.order-card {
+  display: grid;
+  grid-template-columns: 18px 40px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: clamp(4px, 2vw, 10px);
+  padding: 4px;
+  border: 1px solid var(--ptcg-border);
+  border-radius: var(--ptcg-radius-field);
+  background: var(--ptcg-surface-raised);
+  font-size: 13px;
+}
+
+.position {
+  text-align: center;
+  color: var(--ptcg-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.artwork {
+  display: block;
+  width: 100%;
+  min-height: 52px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  touch-action: none;
+  cursor: grab;
+
+  &:focus-visible { @include glass.focus; }
+}
+
+.name { overflow-wrap: anywhere; }
+
+.order-actions {
   display: flex;
-  flex: 1 1 auto;
-  flex-wrap: wrap;
+  color: var(--ptcg-focus);
+
+  button {
+    width: 44px;
+    height: 44px;
+    line-height: 44px;
+  }
 }

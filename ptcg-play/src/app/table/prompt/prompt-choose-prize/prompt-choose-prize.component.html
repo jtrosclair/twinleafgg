@@ -1,48 +1,35 @@
-<div class="fullscreen-wrapper">
-  <div class="fullscreen-overlay"></div>
-  <div class="fullscreen-container">
-    <div class="ptcg-prompt-title">
-      <h2 translate>PROMPT_CHOOSE_PRIZE_TITLE</h2>
-      <div class="ptcg-u-spacer"></div>
-      <button mat-button mat-icon-button (click)="minimize()">
-        <svg class="ptcg-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7.41 8.59 12 13.17l4.59-4.58L18 10l-6 6-6-6z"></path></svg>
-      </button>
-    </div>
+<header class="ptcg-prompt-title">
+  <h2 id="ptcg-action-title" translate>PROMPT_CHOOSE_PRIZE_TITLE</h2>
+  <div class="ptcg-u-spacer"></div>
+  <button type="button" mat-icon-button [attr.aria-label]="'PROMPT_INSPECT_BOARD' | translate" (click)="minimize()">
+    <svg class="ptcg-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 4.5C6.5 4.5 2 7.6 1 12c1 4.4 5.5 7.5 11 7.5s10-3.1 11-7.5c-1-4.4-5.5-7.5-11-7.5zm0 12a4.5 4.5 0 1 1 0-9 4.5 4.5 0 0 1 0 9z"></path></svg>
+  </button>
+</header>
 
-    <!-- Message Section -->
-    <div class="prompt-message">
-      <p>{{message}}</p>
-    </div>
-
-    <!-- Prize Selection Grid -->
-    <div class="ptcg-prompt-content">
-      <div class="ptcg-prizes">
-        <div class="ptcg-prizes-grid">
-          <div *ngFor="let prize of prizes; let i = index; trackBy: trackByPrize" class="ptcg-prize-slot"
-            [class.selected]="isPrizeSelected(i)" [class.empty]="!prize || prize.cards.length === 0"
-            (click)="onPrizeClick(prize, i)">
-            <div class="prize-number">{{[5,6,3,4,1,2][i]}}</div>
-            <ptcg-board-card *ngIf="prize && prize.cards.length > 0" [cardList]="prize"
-              [isFaceDown]="prize.isSecret"
-             >
-            </ptcg-board-card>
-            <div *ngIf="!prize || prize.cards.length === 0" class="ptcg-empty-prize-slot"></div>
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <div class="ptcg-prompt-actions">
-
-      <button *ngIf="allowedCancel" mat-raised-button class="cancel-button" [disabled]="gameState.deleted"
-        (click)="cancel()">
-        {{ 'BUTTON_CANCEL' | translate }}
-      </button>
-
-      <button mat-raised-button color="primary" class="confirm-button" [disabled]="gameState.deleted || isInvalid"
-        (click)="confirm()">
-        {{ 'BUTTON_OK' | translate }}
-      </button>
-    </div>
+<div class="ptcg-prompt-content">
+  <p [translate]="prompt.options.useOpponentPrizes ? 'PROMPT_CHOOSE_OPPONENT_PRIZES' : 'GAME_MESSAGES.' + prompt.message"></p>
+  <div class="ptcg-prizes-grid">
+    <button *ngFor="let slot of slots; trackBy: trackSlot" type="button" class="ptcg-prize-slot"
+      [class.selected]="isSelected(slot)" [disabled]="!canToggle(slot)"
+      [attr.aria-label]="'PROMPT_PRIZE_SLOT' | translate: { number: slot.number }"
+      [attr.aria-pressed]="isSelected(slot)" (click)="toggle(slot)">
+      <ptcg-board-card *ngIf="slot.index !== -1" [cardList]="slot.prize" [isFaceDown]="slot.faceDown"
+        aria-hidden="true"></ptcg-board-card>
+      <span class="prize-number" aria-hidden="true">{{slot.number}}</span>
+      <span *ngIf="isSelected(slot)" class="prize-check" aria-hidden="true">
+        <svg class="ptcg-icon" viewBox="0 0 24 24" focusable="false"><path d="m9 16.2-4.2-4.2-1.4 1.4L9 19 21 7l-1.4-1.4z"></path></svg>
+      </span>
+    </button>
   </div>
 </div>
+
+<footer class="ptcg-prompt-actions">
+  <span class="prize-count" role="status" aria-live="polite">
+    {{ 'PROMPT_SELECTION_COUNT' | translate: { count: selectedCount, max: count } }}
+  </span>
+  <button *ngIf="prompt.options.allowCancel" type="button" mat-button [disabled]="gameState.deleted" (click)="cancel()">
+    {{ 'BUTTON_CANCEL' | translate }}
+  </button>
+  <button type="button" mat-raised-button color="primary" [disabled]="gameState.deleted || selectedCount !== count"
+    (click)="confirm()">{{ 'BUTTON_DONE' | translate }}</button>
+</footer>

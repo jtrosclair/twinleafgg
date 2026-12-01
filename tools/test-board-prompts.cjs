@@ -9,6 +9,7 @@ const http = require('node:http');
 const path = require('node:path');
 const zlib = require('node:zlib');
 const { chromium } = require('playwright');
+const { dragCard } = require('./test-card-selector.cjs');
 const { verifyDeploy } = require('../ptcg-play/scripts/build-attestation.cjs');
 const root = path.resolve(__dirname, '..');
 const pixel = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLbtAAAAABJRU5ErkJggg==', 'base64');
@@ -36,6 +37,11 @@ async function serve(release) {
     let pathname;
     try { pathname = decodeURIComponent(new URL(req.url, 'http://localhost').pathname); }
     catch { res.writeHead(400).end(); return; }
+    if (pathname === '/theme-test') {
+      res.writeHead(200, { 'Content-Type': 'text/html' });
+      res.end('<iframe title="Puzzle board" style="width:100%;height:100vh"></iframe>');
+      return;
+    }
     let file = path.resolve(release, '.' + pathname);
     if (file !== release && !file.startsWith(release + path.sep)) { res.writeHead(403).end(); return; }
     if (!path.extname(file)) file = path.join(release, 'index.html');
@@ -61,6 +67,64 @@ async function boardGeometry(page) {
     .evaluateAll(elements => elements.map(element => {
       const r = element.getBoundingClientRect(); return [r.x, r.y, r.width, r.height];
     }));
+}
+
+async function verifyStackedBoard(browser, origin, theme) {
+  const fixture = JSON.parse(zlib.gunzipSync(fs.readFileSync(path.join(__dirname, 'fixtures', cases[2].fixture))));
+  const viewports = [
+    { width: 320, height: 568 }, { width: 390, height: 844 },
+    { width: 667, height: 375 }, { width: 844, height: 390 },
+    { width: 989, height: 499 }, { width: 990, height: 390 },
+    { width: 1280, height: 900 }, { width: 1600, height: 500 },
+    { width: 1170, height: 240 }
+  ];
+  const page = await browser.newPage({ viewport: viewports[0], isMobile: true, hasTouch: true });
+  try {
+    await page.addInitScript(theme => localStorage.setItem('prizemap:theme', theme), theme);
+    await page.goto(origin + '/sandbox-viewer#' + fixture.stateData, { waitUntil: 'domcontentloaded' });
+    await page.locator('.ptcg-board-player').first().waitFor();
+    assert.equal(await page.locator('html').getAttribute('data-theme'), theme);
+    for (const viewport of viewports) {
+      await page.setViewportSize(viewport);
+      // Give ResizeObserver time to update the board's sizing after rotation.
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      const geometry = await page.locator('ptcg-board').evaluate(board => {
+        const [opponent, player] = board.querySelectorAll('.ptcg-board-player');
+        const box = element => element.getBoundingClientRect().toJSON();
+        const slots = ['.ptcg-board-bench', '.ptcg-board-active'];
+        const [opponentBench, opponentActive] = slots.map(slot => box(opponent.querySelector(slot)));
+        const [playerBench, playerActive] = slots.map(slot => box(player.querySelector(slot)));
+        return { board: box(board), opponent: box(opponent), player: box(player),
+          opponentBench, opponentActive, playerBench, playerActive,
+          hand: document.querySelector('ptcg-hand .hand-card')?.getBoundingClientRect().toJSON(),
+          scrollable: getComputedStyle(board).overflowY === 'auto', scrollHeight: board.scrollHeight };
+      });
+      const { board, opponent, player, opponentBench, opponentActive, playerBench, playerActive, hand } = geometry;
+      const label = `${viewport.width}×${viewport.height} (${theme})`;
+      assert(Math.abs(opponent.left - player.left) <= 1 && Math.abs(opponent.width - player.width) <= 1,
+        label + ' must render the player fields in one column.');
+      const center = slot => slot.left + slot.width / 2;
+      assert(Math.abs(center(opponentActive) - center(playerActive)) <= 1,
+        label + ' must align both Active Pokémon down the center.');
+      assert(opponentBench.bottom <= opponentActive.top + 1
+        && opponentActive.bottom <= playerActive.top + 1
+        && playerActive.bottom <= playerBench.top + 1,
+      label + ' must place the Actives between the two benches.');
+      if (viewport.height >= 300) {
+        assert(opponentBench.top >= board.top && playerBench.bottom <= (hand?.top ?? board.bottom) + 1,
+          label + ' must fit both benches above the hand.');
+      } else {
+        assert(geometry.scrollable && geometry.scrollHeight > board.height, label + ' must make a very short board scrollable.');
+        const visible = await page.locator('ptcg-board').evaluate(board => {
+          board.scrollTop = board.scrollHeight;
+          return board.querySelector('.ptcg-board-player:not(.upside-down) .ptcg-board-bench').getBoundingClientRect().bottom
+            <= board.getBoundingClientRect().bottom;
+        });
+        assert(visible, label + ' must allow the bottom bench to scroll fully into view.');
+      }
+    }
+    return { theme, viewports, stackedBoard: true };
+  } finally { await page.close(); }
 }
 
 async function assertBanner(page) {
@@ -91,7 +155,14 @@ async function selectCoveredCard(page, index, touch) {
     document.elementFromPoint(point.x, point.y)?.closest('ptcg-board-card') === element, point),
   'The banner blocked the card beneath it.');
   if (touch) await page.touchscreen.tap(point.x, point.y); else await page.mouse.click(point.x, point.y);
-  await card.locator('.selected').waitFor();
+  const selected = card.locator('.selected');
+  await selected.waitFor();
+  const { border, theme } = await selected.evaluate(element => ({
+    border: getComputedStyle(element, '::after').borderColor,
+    theme: document.documentElement.dataset.theme,
+  }));
+  assert.equal(border, theme === 'light' ? 'rgb(109, 40, 217)' : 'rgb(196, 181, 253)',
+    'A selected board card must show the PrizeMap purple outline.');
 }
 
 async function confirm(page, touch) {
@@ -100,14 +171,21 @@ async function confirm(page, touch) {
   if (touch) await button.tap(); else await button.click();
 }
 
-async function verifyCase(browser, origin, scenario, touch, negativeControls) {
+function activate(locator, touch) {
+  return touch ? locator.tap() : locator.click();
+}
+
+async function verifyCase(browser, origin, scenario, touch, theme, negativeControls,
+  viewport = { width: 393, height: 660 }) {
   const fixture = JSON.parse(zlib.gunzipSync(fs.readFileSync(path.join(__dirname, 'fixtures', scenario.fixture))));
-  const context = await browser.newContext({ viewport: { width: 393, height: 660 }, hasTouch: touch, isMobile: touch });
+  const context = await browser.newContext({ viewport, hasTouch: touch, isMobile: touch });
   try {
-    await context.addInitScript(() => {
-      localStorage.setItem('language', 'en'); window.__boardPromptMessages = [];
+    await context.addInitScript(theme => {
+      localStorage.setItem('language', 'en');
+      localStorage.setItem('prizemap:theme', theme);
+      window.__boardPromptMessages = [];
       window.ReactNativeWebView = { postMessage: text => window.__boardPromptMessages.push(JSON.parse(text)) };
-    });
+    }, theme);
     // Scans do not determine card geometry. Keep this release gate independent
     // of third-party image hosts and verify the actual packaged UI/engine.
     await context.route('**/*', route => {
@@ -117,17 +195,16 @@ async function verifyCase(browser, origin, scenario, touch, negativeControls) {
     });
     const page = await context.newPage(), errors = [];
     page.setDefaultTimeout(15000); page.on('pageerror', error => errors.push(error.message));
-    await page.goto(origin + '/sandbox-viewer?appVersion=4.0#' + fixture.stateData, { waitUntil: 'domcontentloaded' });
+    await page.goto(origin + '/sandbox-viewer#' + fixture.stateData, { waitUntil: 'domcontentloaded' });
     const source = page.locator(`.hand-card[aria-label^=${JSON.stringify(scenario.card)}]`);
     await source.waitFor();
     await page.waitForFunction(() => parseFloat(getComputedStyle(document.querySelector('ptcg-board')).getPropertyValue('--card-size')) > 0);
+    assert.equal(await page.locator('html').getAttribute('data-theme'), theme);
     const before = await boardGeometry(page);
-    const from = await source.boundingBox();
+    const bench = page.locator('.ptcg-board-player:not(.upside-down) .ptcg-board-bench');
     const destination = scenario.evolve === undefined ? page.locator('.ptcg-board-container')
-      : page.locator('.ptcg-board-player:not(.upside-down) .ptcg-board-bench ptcg-board-card').nth(scenario.evolve);
-    const to = await destination.boundingBox();
-    await page.mouse.move(from.x + from.width / 2, from.y + 25); await page.mouse.down();
-    await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 16 }); await page.mouse.up();
+      : bench.locator('ptcg-board-card').nth(scenario.evolve);
+    await dragCard(page, source, destination, touch, true, '.ptcg-card-preview');
     if (scenario.evolve !== undefined) await page.locator('ptcg-prompt-confirm .ptcg-prompt-actions button').last().click();
     const message = page.locator('.ptcg-overlay-message'); await message.waitFor();
     assert.equal(await message.innerText(), scenario.message);
@@ -166,8 +243,96 @@ async function verifyCase(browser, origin, scenario, touch, negativeControls) {
       }
     }
     assert.deepEqual(errors, []);
-    return { scenario: scenario.name, input: touch ? 'touch' : 'mouse', passed: true };
+    return { scenario: scenario.name, viewport, theme, input: touch ? 'touch' : 'mouse', passed: true };
   } finally { await context.close(); }
+}
+
+async function verifyHandActions(browser, origin, viewport, touch, theme) {
+  const page = await browser.newPage({ viewport, isMobile: touch, hasTouch: touch });
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  page.setDefaultTimeout(15000);
+  await page.addInitScript(theme => {
+    localStorage.setItem('language', 'en');
+    localStorage.setItem('prizemap:theme', theme);
+  }, theme);
+  try {
+    const open = async name => {
+      const fixture = JSON.parse(zlib.gunzipSync(fs.readFileSync(path.join(__dirname, 'fixtures', name + '.snapshot.json.gz'))));
+      const stateData = fixture.stateData || Buffer.from(JSON.stringify(fixture)).toString('base64');
+      await page.goto(origin + '/sandbox-viewer?fixture=' + name + '#' + stateData, { waitUntil: 'domcontentloaded' });
+      await page.locator('.hand-card').first().waitFor();
+      assert.equal(await page.locator('html').getAttribute('data-theme'), theme);
+    };
+    const own = page.locator('.ptcg-board-player:not(.upside-down)');
+    const active = own.locator('.ptcg-board-active');
+    const activeCard = active.locator('.ptcg-board-card > ptcg-card').last();
+    const play = page.getByRole('button', { name: 'Play card', exact: true });
+    const close = page.getByRole('button', { name: 'Close', exact: true });
+    const retreat = page.getByRole('button', { name: 'Retreat', exact: true });
+    const attachments = page.getByRole('button', { name: 'Attached Cards', exact: true });
+    const energy = page.locator('.hand-card[aria-label^="Psychic Energy"]');
+    const bench = own.locator('.ptcg-board-bench');
+    const screenshot = async name => {
+      if (process.env.TWINLEAF_ACTION_SCREENSHOTS) {
+        await page.screenshot({ path: path.join(process.env.TWINLEAF_ACTION_SCREENSHOTS,
+          `twinleaf-${name}-${theme}-${viewport.width}.png`), animations: 'disabled' });
+      }
+    };
+    await open('hide-n-sneak-attack');
+    await activate(activeCard, touch);
+    await attachments.waitFor();
+    assert(await retreat.isDisabled(), 'Retreat is visible and disabled when the cost cannot be paid.');
+    await activate(close, touch);
+    await close.waitFor({ state: 'detached' });
+    const before = await boardGeometry(page);
+    await activate(energy, touch);
+    await close.waitFor();
+    assert.equal(await play.count(), 0);
+    assert.equal(await attachments.count(), 0);
+    assert.equal(await page.locator('.hand-controls button').count(), 1);
+    assert(await close.locator('.hand-close-icon').isVisible());
+    assert(await page.locator('.hand-inspector-art').isVisible());
+    assert.equal(await page.locator('.ptcg-card-info-text').count(), 0, 'The hand preview has no second copy of the card text.');
+    await screenshot('hand-preview');
+    await activate(close, touch);
+    await close.waitFor({ state: 'detached' });
+    assert.deepEqual(await boardGeometry(page), before, 'Closing the inspector preserves the traditional board layout.');
+    const activeEnergy = active.locator('.ptcg-energy-cards ptcg-card[data-name="Psychic Energy"]');
+    assert.equal(await activeEnergy.count(), 1, 'Closing the hand preview leaves Energy in place.');
+    await dragCard(page, energy, activeCard, touch, true, '.ptcg-card-preview', async () => {
+      assert.equal(await activeEnergy.count(), 1, 'Dragging preserves the existing Energy layer until drop.');
+      assert(await active.locator('.ptcg-card-hp').isVisible());
+    });
+    await energy.waitFor({ state: 'detached' });
+    assert.equal(await activeEnergy.count(), 2);
+
+    const basic = page.locator('.hand-card[aria-label^="Spiritomb"]');
+    await dragCard(page, basic, bench, touch, true, '.ptcg-card-preview');
+    await basic.waitFor({ state: 'detached' });
+    assert.equal(await bench.locator('.ptcg-board-drop-target:not(.bench-slot-empty)').count(), 2);
+
+    await open('exact-change');
+    const tool = active.locator('.tool-overlap[data-name="Air Balloon"]');
+    await activate(tool, touch);
+    await page.locator('mat-dialog-container').getByText('Air Balloon', { exact: true }).first().waitFor();
+    assert.equal(await retreat.count(), 0, 'The Pokémon Tool has its own inspector.');
+    await activate(close, touch);
+    await close.waitFor({ state: 'detached' });
+    await activate(activeCard, touch);
+    await retreat.waitFor();
+    const accent = theme === 'light' ? 'rgb(109, 40, 217)' : 'rgb(124, 58, 237)';
+    assert.equal(await retreat.evaluate(button => getComputedStyle(button).backgroundColor), accent);
+    await screenshot('retreat-inspector');
+    await activate(retreat, touch);
+    await page.locator('.ptcg-board-selection-overlay').waitFor();
+    await activate(bench.locator('ptcg-board-card .ptcg-board-card > ptcg-card').last(), touch);
+    await confirm(page, touch);
+    await page.locator('.ptcg-board-selection-overlay').waitFor({ state: 'detached' });
+    assert.equal(await active.locator('.ptcg-energy-cards ptcg-card').count(), 0, 'Retreat paid the original Active’s Energy.');
+    assert.deepEqual(errors, []);
+    return { scenario: 'Inspect, play Energy, bench a Basic, and retreat', viewport, theme, input: touch ? 'touch' : 'mouse' };
+  } finally { await page.close(); }
 }
 
 async function assertEnergyPreview(page, point) {
@@ -185,16 +350,18 @@ async function assertEnergyPreview(page, point) {
     getComputedStyle(element).pointerEvents), 'none', 'The preview must not block the drop target.');
 }
 
-async function verifyEnergyAttachment(browser, origin, touch, fixtureName) {
+async function verifyEnergyAttachment(browser, origin, touch, fixtureName, theme, useTap = false) {
   const beatScales = fixtureName === 'beat-scales';
   const fixture = JSON.parse(zlib.gunzipSync(fs.readFileSync(path.join(__dirname, 'fixtures', fixtureName + '.snapshot.json.gz'))));
   const stateData = Buffer.from(JSON.stringify(fixture)).toString('base64');
   const context = await browser.newContext({ viewport: { width: 393, height: 844 }, hasTouch: touch, isMobile: touch });
   try {
-    await context.addInitScript(() => {
-      localStorage.setItem('language', 'en'); window.__boardPromptMessages = [];
+    await context.addInitScript(theme => {
+      localStorage.setItem('language', 'en');
+      localStorage.setItem('prizemap:theme', theme);
+      window.__boardPromptMessages = [];
       window.ReactNativeWebView = { postMessage: text => window.__boardPromptMessages.push(JSON.parse(text)) };
-    });
+    }, theme);
     await context.route('**/*', route => {
       if (route.request().url().startsWith(origin + '/')) return route.continue();
       if (route.request().resourceType() === 'image') return route.fulfill({ contentType: 'image/png', body: pixel });
@@ -202,12 +369,13 @@ async function verifyEnergyAttachment(browser, origin, touch, fixtureName) {
     });
     const page = await context.newPage(), errors = [];
     page.setDefaultTimeout(15000); page.on('pageerror', error => errors.push(error.message));
-    await page.goto(origin + '/sandbox-viewer?appVersion=4.0#' + stateData, { waitUntil: 'domcontentloaded' });
+    await page.goto(origin + '/sandbox-viewer#' + stateData, { waitUntil: 'domcontentloaded' });
+    assert.equal(await page.locator('html').getAttribute('data-theme'), theme);
     const board = page.locator('.ptcg-board-player:not(.upside-down)');
     const pokemon = beatScales ? board.locator('.ptcg-board-active ptcg-board-card').first()
       : board.locator('.ptcg-board-bench ptcg-board-card').nth(2);
     if (touch) await pokemon.tap(); else await pokemon.click();
-    const ability = page.locator('ptcg-card-info-pane ptcg-hover-highlight').filter({ hasText: 'Once during your turn' });
+    const ability = page.locator('.pokemon-inspector-move').filter({ hasText: 'Once during your turn' });
     if (touch) await ability.tap(); else await ability.click();
     if (beatScales) await page.locator('ptcg-prompt-show-cards').getByRole('button', { name: 'OK', exact: true }).click();
     const prompt = page.locator('ptcg-prompt-attach-energy'); await prompt.waitFor();
@@ -221,38 +389,53 @@ async function verifyEnergyAttachment(browser, origin, touch, fixtureName) {
     const source = beatScales ? cards.nth(2) : prompt.locator('ptcg-choose-cards-panes ptcg-card:not(.unavailable)').first();
     const rows = prompt.locator('.ptcg-pokemon-row');
     const target = (beatScales ? rows.first() : rows.last()).locator('ptcg-board-card').first();
-    const from = await source.boundingBox(), to = await target.boundingBox();
-    const start = { x: from.x + from.width / 2, y: from.y + 25 };
-    const end = { x: to.x + to.width / 2, y: to.y + to.height / 2 };
-    let cdp;
-    if (touch) {
-      cdp = await context.newCDPSession(page);
-      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [start] });
-      for (let i = 1; i <= 18; i++) {
-        await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{
-          x: start.x + (end.x - start.x) * i / 18, y: start.y + (end.y - start.y) * i / 18
-        }] });
-      }
+    if (useTap) {
+      const choose = prompt.locator('button.touch-choice').nth(2);
+      await choose.tap();
+      assert.equal(await choose.getAttribute('aria-pressed'), 'true', 'Tapping Select must mark the Energy for attachment.');
+      await prompt.getByRole('button', { name: 'Inspect board', exact: true }).tap();
+      await prompt.waitFor({ state: 'hidden' });
+      await page.getByRole('button', { name: 'Return to selection', exact: true }).tap();
+      assert.equal(await choose.getAttribute('aria-pressed'), 'true', 'Inspecting the board preserves the selected Energy.');
+      await target.tap();
     } else {
-      await page.mouse.move(start.x, start.y); await page.mouse.down();
-      await page.mouse.move(end.x, end.y, { steps: 18 });
-    }
-    await page.locator('ptcg-prompt dnd-preview-renderer').waitFor();
-    await assertEnergyPreview(page, end);
-    if (!touch && !beatScales) {
-      const style = await page.addStyleTag({ content: 'ptcg-prompt dnd-preview-renderer { z-index: 100 !important; }' });
-      await assert.rejects(() => assertEnergyPreview(page, end), /above the attachment dialog/);
-      await style.evaluate(node => node.remove());
+      const from = await source.boundingBox(), to = await target.boundingBox();
+      const start = { x: from.x + from.width / 2, y: from.y + 25 };
+      const end = { x: to.x + to.width / 2, y: to.y + to.height / 2 };
+      let cdp;
+      if (touch) {
+        cdp = await context.newCDPSession(page);
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [start] });
+        for (let i = 1; i <= 18; i++) {
+          await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{
+            x: start.x + (end.x - start.x) * i / 18, y: start.y + (end.y - start.y) * i / 18
+          }] });
+        }
+      } else {
+        await page.mouse.move(start.x, start.y); await page.mouse.down();
+        await page.mouse.move(end.x, end.y, { steps: 18 });
+      }
+      await page.locator('ptcg-prompt dnd-preview-renderer').waitFor();
       await assertEnergyPreview(page, end);
+      if (theme === 'dark' && !touch && !beatScales) {
+        const style = await page.addStyleTag({ content: 'ptcg-prompt dnd-preview-renderer { z-index: 100 !important; }' });
+        await assert.rejects(() => assertEnergyPreview(page, end), /above the attachment dialog/);
+        await style.evaluate(node => node.remove());
+        await assertEnergyPreview(page, end);
+      }
+      if (touch) await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      else await page.mouse.up();
     }
-    if (touch) await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-    else await page.mouse.up();
+    const method = useTap ? 'tap' : touch ? 'touch drag' : 'mouse drag';
+    assert(await prompt.getByRole('button', { name: 'Reset', exact: true }).isEnabled(),
+      `${fixtureName} ${theme} ${method} must record the attachment before confirmation.`);
     const ok = prompt.getByRole('button', { name: 'OK', exact: true });
     if (touch) await ok.tap(); else await ok.click();
     await prompt.waitFor({ state: 'detached' });
     const latest = await page.evaluate(() => window.__boardPromptMessages.filter(message => message.type === 'StateUpdate').at(-1).data.stateData);
     const before = decodeState(stateData).players[0], after = decodeState(latest).players[0];
-    assert.equal(after.deck.cards.length, before.deck.cards.length - 1);
+    assert.equal(after.deck.cards.length, before.deck.cards.length - 1,
+      `${fixtureName} ${theme} ${method} must attach Energy from the deck.`);
     if (beatScales) {
       const lightning = before.deck.cards.find(id => fixture[1].cardNames[id] === 'Lightning Energy SVE');
       assert.deepEqual(after.active.energies.cards, [lightning], 'Lightning must attach directly to Kommo-o on the first drag.');
@@ -261,9 +444,33 @@ async function verifyEnergyAttachment(browser, origin, touch, fixtureName) {
       assert.equal(after.bench[0].energies.cards.length, before.bench[0].energies.cards.length + 1);
     }
     assert.deepEqual(errors, []);
-    return { scenario: beatScales ? 'Beat Scales Lightning Energy availability' : 'Exact Change Sinister Surge attachment and preview',
-      input: touch ? 'touch' : 'mouse', passed: true };
+    return { scenario: useTap ? 'Beat Scales tap to attach Lightning Energy' : beatScales ? 'Beat Scales Lightning Energy availability' : 'Exact Change Sinister Surge attachment and preview',
+      theme, input: touch ? 'touch' : 'mouse', passed: true };
   } finally { await context.close(); }
+}
+
+async function verifyEmbeddedTheme(browser, origin) {
+  const host = origin.replace('127.0.0.1', 'localhost') + '/theme-test';
+  const fixture = JSON.parse(zlib.gunzipSync(fs.readFileSync(path.join(__dirname, 'fixtures', cases[1].fixture))));
+  const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+  try {
+    await page.addInitScript(() => localStorage.setItem('prizemap:theme', 'dark'));
+    await page.goto(host);
+    const iframe = page.locator('iframe');
+    await iframe.evaluate((element, src) => element.src = src, origin + '/sandbox-viewer?prizemapTheme=light#' + fixture.stateData);
+    const frame = await (await iframe.elementHandle()).contentFrame();
+    await frame.locator('ptcg-board').waitFor();
+    assert.equal(await frame.locator('html').getAttribute('data-theme'), 'light', 'The embed theme takes precedence over saved simulator storage');
+    const board = await boardGeometry(frame);
+    const url = frame.url();
+    await iframe.evaluate((element, targetOrigin) => {
+      element.contentWindow.postMessage({ type: 'SetPrizeMapTheme', theme: 'dark' }, targetOrigin);
+    }, origin);
+    await frame.waitForFunction(() => document.documentElement.dataset.theme === 'dark');
+    assert.equal(frame.url(), url, 'Live theme changes must not navigate the frame');
+    assert.deepEqual(await boardGeometry(frame), board, 'Switching themes must not move the cards or pile controls');
+    return { themeSync: true, geometryStable: true };
+  } finally { await page.close(); }
 }
 
 async function verifyBoardPrompts() {
@@ -273,13 +480,27 @@ async function verifyBoardPrompts() {
   try {
     browser = await chromium.launch({ headless: true, ...browserOptions() });
     const results = [];
-    for (const scenario of cases) for (const touch of [false, true]) {
-      results.push(await verifyCase(browser, server.origin, scenario, touch, results.length === 0));
+    const layouts = [];
+    for (const theme of ['dark', 'light']) {
+      layouts.push(await verifyStackedBoard(browser, server.origin, theme));
+      for (const viewport of [{ width: 1280, height: 900 }, { width: 390, height: 844 }, { width: 844, height: 390 }]) {
+        results.push(await verifyHandActions(browser, server.origin, viewport, viewport.width < 1000, theme));
+      }
+      results.push(await verifyCase(browser, server.origin, cases[0], true, theme, false, { width: 390, height: 844 }));
+      results.push(await verifyCase(browser, server.origin, cases[1], false, theme, false, { width: 1280, height: 900 }));
+      results.push(await verifyCase(browser, server.origin, cases[2], true, theme, false, { width: 844, height: 390 }));
+      for (const touch of [false, true]) {
+        for (const scenario of cases) {
+          results.push(await verifyCase(browser, server.origin, scenario, touch, theme, theme === 'dark' && !touch && scenario === cases[0]));
+        }
+        for (const fixture of ['exact-change', 'beat-scales']) {
+          results.push(await verifyEnergyAttachment(browser, server.origin, touch, fixture, theme));
+        }
+      }
+      results.push(await verifyEnergyAttachment(browser, server.origin, true, 'beat-scales', theme, true));
     }
-    for (const fixture of ['exact-change', 'beat-scales']) {
-      for (const touch of [false, true]) results.push(await verifyEnergyAttachment(browser, server.origin, touch, fixture));
-    }
-    return { ok: true, packageHash: attestation.packageHash, negativeControls: 4, results };
+    const embedTheme = await verifyEmbeddedTheme(browser, server.origin);
+    return { ok: true, packageHash: attestation.packageHash, negativeControls: 4, layouts, embedTheme, results };
   } finally { if (browser) await browser.close(); await server.close(); }
 }
 

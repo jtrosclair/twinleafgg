@@ -1,4 +1,4 @@
-<div class="hand-viewport" role="region" aria-label="Hand. Swipe horizontally to browse cards."
+<div class="hand-viewport" role="region" [attr.aria-label]="'TABLE_HAND_INSTRUCTIONS' | translate"
   tabindex="0" (wheel)="onWheel($event)" (touchstart)="onTouchStart($event)"
   (touchmove)="onTouchMove($event)" (touchend)="onTouchEnd()" (touchcancel)="onTouchEnd()">
   <dnd-sortable-list [spec]="handSpec" [horizontal]="true" hoverTrigger="fixed"
@@ -13,11 +13,15 @@
         <ptcg-card class="hand-card" [dragSource]="render.source" [noHTML5Preview]="true"
           [card]="context.data.card" [showCardName]="false" [artworksContext]="player?.hand"
           [placeholder]="render.isDragging$ | async" [cardback]="isFaceDown"
-          [class.draggable]="!isDeleted && !gameState.boardReadOnly && player?.id === clientId && !isFaceDown"
-          role="button" tabindex="0" [attr.aria-label]="cardLabel(context.data)"
-          (click)="onCardClick(context.data.card, context.data.index)"
-          (keydown.enter)="onCardClick(context.data.card, context.data.index)"
-          (keydown.space)="$event.preventDefault(); onCardClick(context.data.card, context.data.index)">
+          [class.draggable]="!isDeleted && !gameState.boardReadOnly && !gameState.promptMinimized && player?.id === clientId && !isFaceDown"
+          role="button" tabindex="0" [attr.aria-label]="(isFaceDown ? 'TABLE_CARD_FACE_DOWN' : context.data.playable ? 'TABLE_CARD_PLAYABLE' : 'TABLE_CARD_NAME') | translate: {
+            name: context.data.copies.length > 1
+              ? ('TABLE_HAND_COPIES' | translate: { name: context.data.card.name, count: context.data.copies.length })
+              : context.data.card.name
+          }"
+          (click)="onCardClick(context.data.card)"
+          (keydown.enter)="onCardClick(context.data.card)"
+          (keydown.space)="$event.preventDefault(); onCardClick(context.data.card)">
         </ptcg-card>
         <span *ngIf="context.data.playable" class="playable-arrow" aria-hidden="true"></span>
         <span *ngIf="context.data.copies.length > 1" class="stack-count" aria-hidden="true">

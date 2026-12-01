@@ -1,0 +1,195 @@
+@use '../../../../theme/glass-material' as glass;
+@use '../../../../theme/variables' as theme;
+
+:host-context(.ptcg-pile-dialog) {
+  display: block;
+  height: 100%;
+}
+
+.pile-view {
+  --pile-gutter: clamp(12px, 3vw, 24px);
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  width: min(100%, 900px);
+  height: 100%;
+  margin-inline: auto;
+  padding: max(8px, env(safe-area-inset-top)) 0 max(10px, env(safe-area-inset-bottom));
+  box-sizing: border-box;
+  color: var(--ptcg-text);
+}
+
+.pile-header {
+  @include glass.surface(menu);
+  border-radius: var(--ptcg-radius-menu);
+  overflow: hidden;
+}
+
+.pile-heading {
+  padding: 12px var(--pile-gutter) 10px;
+  text-align: center;
+
+  h2 {
+    margin: 0;
+    font-size: clamp(20px, 3.8vw, 25px);
+    font-weight: 700;
+    line-height: 1.2;
+  }
+}
+
+.pile-owner {
+  display: block;
+  margin-block-end: 3px;
+  overflow: hidden;
+  color: var(--ptcg-text-secondary);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pile-filters {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  padding-inline: 4px;
+  border-top: 1px solid var(--ptcg-glass-stroke);
+}
+
+.pile-filter {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: 2px;
+  min-height: 49px;
+  padding: 3px 2px 6px;
+  border: 0;
+  background: transparent;
+  color: var(--ptcg-text-secondary);
+  font: inherit;
+  font-size: clamp(11px, 2.9vw, 14px);
+  font-weight: 650;
+  line-height: 1.15;
+  cursor: pointer;
+
+  &[aria-pressed='true'] {
+    color: var(--ptcg-focus);
+    background: var(--ptcg-accent-soft);
+
+    &::after {
+      position: absolute;
+      inset: auto 22% 0;
+      height: 3px;
+      border-radius: 3px 3px 0 0;
+      background: currentColor;
+      content: '';
+    }
+  }
+}
+
+.pile-filter-count { font-variant-numeric: tabular-nums; }
+
+.pile-filter, .pile-card, .pile-close {
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+
+  &:focus-visible { @include glass.focus(-3px); }
+}
+
+.pile-filter, .pile-close {
+  &:hover { background: var(--ptcg-glass-selected); }
+  &:active { background: var(--ptcg-glass-pressed); }
+}
+
+.pile-content {
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--ptcg-text-muted) transparent;
+}
+
+.pile-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: clamp(10px, 2.4vw, 18px);
+  padding: 14px var(--pile-gutter) 18px;
+}
+
+.pile-card {
+  position: relative;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-radius: theme.$card-border-radius;
+  background: var(--ptcg-surface-muted);
+  box-shadow: var(--ptcg-glass-shadow);
+  cursor: pointer;
+
+  ptcg-card { display: block; }
+  &:hover { outline: 2px solid var(--ptcg-focus); }
+  &:active { filter: brightness(.92); }
+  &:focus-visible { @include glass.focus; }
+}
+
+.pile-copy-count {
+  position: absolute;
+  z-index: 1;
+  inset: auto 5px 5px auto;
+  display: grid;
+  place-items: center;
+  min-width: 25px;
+  height: 25px;
+  padding-inline: 4px;
+  border: 1px solid var(--ptcg-glass-stroke);
+  border-radius: var(--ptcg-radius-pill);
+  background: var(--ptcg-accent);
+  color: var(--ptcg-accent-contrast);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.pile-card.pokemon-inspector-opening-source { visibility: hidden; }
+
+.pile-empty {
+  @include glass.surface(menu);
+  width: fit-content;
+  margin: 24px auto 0;
+  padding: 10px 18px;
+  border-radius: var(--ptcg-radius-pill);
+  font-size: 14px;
+}
+
+.pile-footer {
+  display: grid;
+  place-items: center;
+  padding-top: 7px;
+}
+
+.pile-close {
+  @include glass.surface(chrome);
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  padding: 0;
+  border-radius: var(--ptcg-radius-pill);
+  font: inherit;
+  font-size: 29px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+@media (max-width: 600px) {
+  .pile-view { padding-top: env(safe-area-inset-top, 0px); }
+  .pile-header { border-radius: 0 0 var(--ptcg-radius-field) var(--ptcg-radius-field); }
+}
+
+@media (min-width: 650px) {
+  .pile-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+}
+
+@media (max-height: 480px) {
+  .pile-heading { padding-block: 5px; }
+  .pile-owner { margin: 0; }
+  .pile-filter { min-height: 42px; }
+  .pile-grid { padding-block: 10px; }
+}

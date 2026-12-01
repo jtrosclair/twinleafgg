@@ -1,18 +1,20 @@
-import { AfterViewInit, Component, ElementRef, EventEmitter, HostBinding, Input, NgZone, OnDestroy, Output, OnChanges, OnInit, SimpleChanges } from '@angular/core';
+import { AfterViewInit, Component, ElementRef, EventEmitter, HostBinding, Input, NgZone, OnDestroy, Output, OnChanges, OnInit, QueryList, SimpleChanges, TemplateRef, ViewChild, ViewChildren } from '@angular/core';
 import { DraggedItem } from '@ng-dnd/sortable';
 import { DropTarget, DndService } from '@ng-dnd/core';
 import { Observable, Subscription } from 'rxjs';
 import { Player, SlotType, PlayerType, CardTarget, Card, CardList, PokemonCard, PokemonCardList, Stage, StateUtils, SuperType } from 'ptcg-server';
 import { map } from 'rxjs/operators';
 
+import { BoardEffectPromptComponent } from './board-effect-prompt/board-effect-prompt.component';
+import { BoardCardComponent, BoardCardPreviewLayout } from './board-card/board-card.component';
 import { HandItem, HandCardType } from '../hand/hand-item.interface';
 import { BoardCardItem, BoardCardType } from './board-item.interface';
 import { CardsBaseService } from '../../shared/cards/cards-base.service';
-import { GameService } from '../../api/services/game.service';
+import { GameService, KnockoutPromotion } from '../../api/services/game.service';
 import { LocalGameState } from 'src/app/shared/session/session.interface';
 import { SettingsService } from '../../shared/services/settings.service';
 import { BoardInteractionService } from '../../shared/services/board-interaction.service';
-import { activeCardSize, portraitBenchLayout } from './portrait-bench-layout';
+import { activeCardSize, MIN_BOARD_HEIGHT, MIN_BOARD_WIDTH, phantomBenchLayout, portraitBenchLayout } from './portrait-bench-layout';
 
 const MAX_BENCH_SIZE = 8;
 const DEFAULT_BENCH_SIZE = 5;
@@ -25,6 +27,19 @@ export function pileLayerIndices(count: number): number[] {
 }
 
 type DropTargetType = DropTarget<DraggedItem<HandItem> | BoardCardItem, any>;
+type PokemonArtworkContext = { $implicit: PokemonCardList; layout: BoardCardPreviewLayout };
+
+interface BenchPosition {
+  playerId: number;
+  benchIndex: number;
+  benchPosition: number;
+}
+
+interface PromotionArtwork extends KnockoutPromotion, BenchPosition {
+  element: HTMLElement;
+  frame?: number;
+  animation?: Animation;
+}
 
 @Component({
   selector: 'ptcg-board',
@@ -33,6 +48,9 @@ type DropTargetType = DropTarget<DraggedItem<HandItem> | BoardCardItem, any>;
 })
 export class BoardComponent implements AfterViewInit, OnDestroy, OnChanges, OnInit {
 
+  @ViewChild('pokemonCardArtwork', { static: true }) private pokemonCardArtwork: TemplateRef<PokemonArtworkContext>;
+  @ViewChildren(BoardCardComponent) private boardCards?: QueryList<BoardCardComponent>;
+
   @Input() gameState: LocalGameState;
   @Input() topPlayer: Player;
   @Input() bottomPlayer: Player;
@@ -40,6 +58,8 @@ export class BoardComponent implements AfterViewInit, OnDestroy, OnChanges, OnIn
   @Input() clientId: number;
   @Input() isHandHidden: boolean = false;
   @Input() canEndTurn = false;
+  @Input() effectPrompt?: BoardEffectPromptComponent;
+  @Input() knockoutLayer?: HTMLElement;
   @Output() deckClick = new EventEmitter<Card>();
   @Output() discardClick = new EventEmitter<Card>();
   @Output() toggleHand = new EventEmitter<void>();
@@ -64,11 +84,15 @@ export class BoardComponent implements AfterViewInit, OnDestroy, OnChanges, OnIn
   public isUpsideDown: boolean = false;
   public stateUtils = StateUtils;
   @HostBinding('class.compact-board') public isCompact = false;
-  @HostBinding('class.landscape-board') public isLandscape = false;
+  @HostBinding('class.scrollable-board') public isScrollable = false;
   private topBenchColumns = DEFAULT_BENCH_SIZE;
   private bottomBenchColumns = 3;
   private resizeObserver?: ResizeObserver;
+  public phantomPortrait = false;
   private settingsSubscription: Subscription;
+  private knockoutSubscription?: Subscription;
+  private knockoutAnimations = new Map<number, { animation: Animation; element: HTMLElement; bench?: BenchPosition }>();
+  private promotions = new Map<number, PromotionArtwork>();
   private cardScale = 1;
   private benchOrderGameId?: number;
   private benchOrders = new Map<number, number[]>();
@@ -161,6 +185,10 @@ export class BoardComponent implements AfterViewInit, OnDestroy, OnChanges, OnIn
   public discardSize: number = 0;
 
   ngOnChanges(changes: SimpleChanges) {
+    const previous = changes.gameState?.previousValue as LocalGameState | undefined;
+    if (previous && previous.gameId !== this.gameState?.gameId) {
+      this.clearKnockouts();
+    }
     if (this.player) {
       this.deck = this.player.deck;
       this.discard = this.player.discard;
@@ -196,6 +224,7 @@ export class BoardComponent implements AfterViewInit, OnDestroy, OnChanges, OnIn
   }
 
   public benchRows(player: Player): number {
+    if (this.phantomPortrait && player === this.bottomPlayer) { return 2; }
     return this.isCompact ? Math.ceil(this.benchSize(player) / this.benchColumns(player)) : 1;
   }
 
@@ -232,22 +261,23 @@ export class BoardComponent implements AfterViewInit, OnDestroy, OnChanges, OnIn
 
   public benchSlotArea(player: Player, index: number): string {
     const bench = player?.bench || [];
-    const occupied = !!bench[index]?.cards.length;
-    const order = this.benchOrders.get(player?.id) || [];
-    const position = occupied ? order.indexOf(index)
-      : order.length + bench.slice(0, index).filter(slot => !slot.cards.length).length;
+    const order = this.visibleBenchOrder(player);
+    const position = order.includes(index) ? order.indexOf(index)
+      : order.length + bench.slice(0, index).filter((_, slot) => !order.includes(slot)).length;
     const columns = this.benchColumns(player);
     const row = Math.floor(position / columns);
     const column = position % columns;
     // Only move the rendered cells; drag/drop and selection retain their engine indices.
-    // The opponent's field is rotated, so reverse its grid coordinates for visual row order.
-    return player === this.topPlayer
-      ? `${this.benchRows(player) - row} / ${columns - column}`
-      : `${row + 1} / ${column + 1}`;
+    // The rotated opposing Bench fills from its Active edge during portrait counter placement.
+    if (player === this.topPlayer) {
+      const gridRow = this.phantomPortrait ? row + 1 : this.benchRows(player) - row;
+      return `${gridRow} / ${columns - column}`;
+    }
+    return `${row + 1} / ${column + 1}`;
   }
 
   public benchRowOffset(player: Player, index: number): number {
-    const order = this.benchOrders.get(player?.id) || [];
+    const order = this.visibleBenchOrder(player);
     const position = order.indexOf(index);
     if (position === -1) { return 0; }
     const columns = this.benchColumns(player);
@@ -257,31 +287,59 @@ export class BoardComponent implements AfterViewInit, OnDestroy, OnChanges, OnIn
     return (columns - rowCount) * (player === this.topPlayer ? -1 : 1);
   }
 
+  private visibleBenchOrder(player: Player): number[] {
+    const order = this.benchOrders.get(player?.id) || [];
+    const promotion = this.promotions.get(player?.id);
+    if (!player || (!promotion && !this.knockoutAnimations.size)) { return order; }
+    const reservations = promotion ? [promotion] as BenchPosition[] : [];
+    for (const { bench } of this.knockoutAnimations.values()) {
+      if (bench?.playerId === player.id) { reservations.push(bench); }
+    }
+    const visible = order.slice();
+    for (const { benchPosition, benchIndex } of reservations.sort((left, right) => left.benchPosition - right.benchPosition)) {
+      if (player.bench[benchIndex] && !visible.includes(benchIndex)) {
+        visible.splice(benchPosition, 0, benchIndex);
+      }
+    }
+    return visible;
+  }
+
+  public isPromoting(player: Player): boolean {
+    const promotion = this.promotions.get(player?.id);
+    return !!promotion && player.active.getPokemonCard()?.id === promotion.cardId;
+  }
+
   private updateLayout(): void {
     const host = this.elementRef.nativeElement;
-    const { width, height } = host.getBoundingClientRect();
-    if (!width || !height) { return; }
-    this.isCompact = width < 990;
-    this.isLandscape = this.isCompact && width >= 700 && height < 500;
+    const bounds = host.getBoundingClientRect();
+    if (!bounds.width || !bounds.height) { return; }
+    this.isCompact = bounds.width < 990 || bounds.height < 500;
+    this.isScrollable = bounds.width < MIN_BOARD_WIDTH || bounds.height < MIN_BOARD_HEIGHT;
+    const width = Math.max(bounds.width, MIN_BOARD_WIDTH);
+    const height = Math.max(bounds.height, MIN_BOARD_HEIGHT);
     const capacities = [this.benchSize(this.topPlayer), this.benchSize(this.bottomPlayer)];
+    this.phantomPortrait = !!this.effectPrompt?.active && this.effectPrompt.distributing
+      && window.matchMedia('(max-width: 650px) and (orientation: portrait)').matches;
+    const phantomLayout = this.phantomPortrait ? phantomBenchLayout(width, height, this.cardScale, capacities) : undefined;
+    if (phantomLayout) {
+      host.style.setProperty('--phantom-instruction-gap', `${phantomLayout.instructionGap}px`);
+    }
     const handWidth = height <= 500 ? 88 : Math.min(132, Math.max(94, width * 0.29));
     const handHeight = handWidth * 1.37;
-    let handSpace = !this.isHandHidden ? handHeight - 2 : 12;
+    let handSpace = !this.isHandHidden && !this.effectPrompt?.active ? handHeight - 2 : 12;
     const cardSize = 60 * this.cardScale;
-    const activeSize = activeCardSize(width, height, this.cardScale);
-    const activeHeight = activeSize * 1.37;
-    let playerGap = this.isLandscape ? 14.3 : 8;
+    let activeSize = activeCardSize(width, height, this.cardScale);
+    let playerGap = 8;
     let boardGap = 8;
     let topSize: number;
     let bottomSize: number;
     let topFieldHeight = 0;
-    this.topBenchColumns = capacities[0];
-    this.bottomBenchColumns = Math.ceil(capacities[1] / 2);
 
-    if (this.isCompact && !this.isLandscape) {
-      const layout = portraitBenchLayout(width, height, this.cardScale, capacities, handSpace);
+    if (this.isCompact) {
+      const layout = phantomLayout ?? portraitBenchLayout(width, height, this.cardScale, capacities, handSpace);
       this.topBenchColumns = layout.topColumns;
       this.bottomBenchColumns = layout.bottomColumns;
+      activeSize = layout.activeSize;
       topSize = layout.topSize;
       bottomSize = layout.bottomSize;
       handSpace = layout.handSpace;
@@ -289,78 +347,27 @@ export class BoardComponent implements AfterViewInit, OnDestroy, OnChanges, OnIn
       boardGap = layout.boardGap;
       topFieldHeight = layout.topFieldHeight;
       host.style.setProperty('--top-field-height', `${topFieldHeight}px`);
-    } else if (this.isCompact) {
-      const rows = (index: number, columns: number) => Math.ceil(capacities[index] / columns);
-      const widthLimit = (columns: number, gap: number, own = false) => {
-        const fieldWidth = this.isLandscape ? (width - 16 - boardGap) / 2 : width - 16;
-        return (fieldWidth - (own ? 100 : 56) - (columns - 1) * gap) / columns;
-      };
-      let bottomColumns = this.bottomBenchColumns;
-      let bottomRows = rows(1, bottomColumns);
-      let bottomLimit = Math.min(69 * this.cardScale, widthLimit(bottomColumns, 6, true));
-      const topLimit = Math.min(82 * this.cardScale, widthLimit(capacities[0], 4));
-      const benchOverhead = (count: number, gap: number) => 12 + (count - 1) * gap;
-      const available = () => height - handSpace - 4 - (this.isLandscape ? activeHeight + playerGap
-        : 2 * activeHeight + 2 * playerGap + boardGap);
-      const ownHeightLimit = () => (available() - benchOverhead(bottomRows, 6)
-        - (this.isLandscape ? 0 : 12 + Math.min(54 * this.cardScale, topLimit) * 1.37)) / (bottomRows * 1.37);
-
-      // Tight frames first give up spacing, then expose a shorter hand rail.
-      // Neither Active Pokemon nor the edge controls participate in scaling.
-      if (ownHeightLimit() < 60 * this.cardScale) {
-        playerGap = this.isLandscape ? 14.3 : 4;
-        boardGap = 2;
-      }
-      const minimumHandSpace = this.isLandscape ? 70 : 74;
-      if (ownHeightLimit() < 60 * this.cardScale && handSpace > minimumHandSpace) {
-        const needed = (60 * this.cardScale - ownHeightLimit()) * bottomRows * 1.37;
-        handSpace = Math.max(minimumHandSpace, handSpace - needed);
-      }
-      // An exceptionally short embedded phone frame cannot hold two full
-      // bench rows below the original Active cards. Keep every card visible
-      // in one row there, rather than clipping or scrolling the board.
-      const minimumOwnHeight = 60 * this.cardScale * bottomRows * 1.37 + benchOverhead(bottomRows, 6);
-      const minimumOpponentHeight = this.isLandscape ? 0 : 12 + Math.min(33 * this.cardScale, topLimit) * 1.37;
-      if (available() < minimumOwnHeight + minimumOpponentHeight - 0.01) {
-        this.bottomBenchColumns = bottomColumns = capacities[1];
-        bottomRows = 1;
-        bottomLimit = Math.min(69 * this.cardScale, widthLimit(bottomColumns, 6, true));
-      }
-      bottomSize = Math.min(bottomLimit, Math.max(60 * this.cardScale, ownHeightLimit()));
-      const topHeightLimit = (columns: number, ownSize: number) => {
-        const topRows = rows(0, columns);
-        const ownHeight = ownSize * bottomRows * 1.37 + benchOverhead(bottomRows, 6);
-        return (available() - benchOverhead(topRows, 4) - (this.isLandscape ? 0 : ownHeight)) / (topRows * 1.37);
-      };
-      topSize = Math.min(topLimit, topHeightLimit(capacities[0], bottomSize));
-
-      // Start with option 2's single opponent row. When it makes their cards
-      // meaningfully bigger, use a second opponent row. Our modest 69px cards
-      // leave that extra room; empty rows never consume the height budget.
-      const alternateColumns = Math.ceil(capacities[0] / 2);
-      const alternateSize = Math.min(82 * this.cardScale, widthLimit(alternateColumns, 4),
-        topHeightLimit(alternateColumns, bottomSize));
-      if (alternateSize >= topSize + 4 * this.cardScale) {
-        this.topBenchColumns = alternateColumns;
-        topSize = alternateSize;
-      }
+      host.style.setProperty('--board-min-width', `${MIN_BOARD_WIDTH}px`);
+      host.style.setProperty('--board-min-height', `${MIN_BOARD_HEIGHT}px`);
     } else {
       const columns = Math.max(...capacities);
       const widthLimit = (Math.min(width - 24, 1200) - 60 - 4 * cardSize - (columns - 1) * 6) / columns;
-      const heightLimit = (height - handSpace - 92 - 2 * activeHeight) / (2 * 1.37);
+      const heightLimit = (height - handSpace - 92 - 2 * activeSize * 1.37) / (2 * 1.37);
       topSize = bottomSize = Math.min(82 * this.cardScale, widthLimit, heightLimit);
     }
+    const activeHeight = activeSize * 1.37;
     if (this.topPlayer?.id === this.clientId) {
       bottomSize = Math.min(bottomSize, topSize);
     }
     topSize = Math.min(topSize, bottomSize);
-    const fieldWidth = this.isLandscape ? (width - 16 - boardGap) / 2 : width - 16;
+    const fieldWidth = width - 16;
     let topBenchHeight = 0;
     [topSize, bottomSize].forEach((size, index) => {
       const columns = this.isCompact ? [this.topBenchColumns, this.bottomBenchColumns][index] : capacities[index];
-      const rows = Math.ceil(capacities[index] / columns);
+      const rows = index === 1 && phantomLayout ? 2 : Math.ceil(capacities[index] / columns);
       const gap = index === 0 && this.isCompact ? 4 : 6;
-      const benchHeight = rows * size * 1.37 + (rows - 1) * gap + 12;
+      const rowGap = index === 1 && phantomLayout ? phantomLayout.instructionGap : gap;
+      const benchHeight = rows * size * 1.37 + (rows - 1) * rowGap + 12;
       if (index === 0) { topBenchHeight = benchHeight; }
       const benchWidth = columns * size + (columns - 1) * gap + 12;
       const side = index === 0 ? 'top' : 'bottom';
@@ -543,10 +550,23 @@ export class BoardComponent implements AfterViewInit, OnDestroy, OnChanges, OnIn
 
     // Your existing initialization code
     this.isUpsideDown = this.topPlayer?.id === this.clientId;
+    this.knockoutSubscription = this.gameService.knockoutAnimations$.subscribe(({ gameId, cardIds, promotions }) => {
+      if (gameId !== this.gameState?.gameId) { return; }
+      if (!cardIds.length && !promotions.length) {
+        this.clearKnockouts();
+      } else if (typeof this.knockoutLayer?.animate === 'function'
+        && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        this.zone.runOutsideAngular(() => {
+          this.animateKnockouts(cardIds);
+          promotions.forEach(promotion => this.preparePromotion(promotion));
+        });
+      }
+    });
   }
 
-
   ngOnDestroy() {
+    this.knockoutSubscription?.unsubscribe();
+    this.clearKnockouts();
     this.resizeObserver?.disconnect();
     this.settingsSubscription.unsubscribe();
     this.boardTarget.unsubscribe();
@@ -558,6 +578,127 @@ export class BoardComponent implements AfterViewInit, OnDestroy, OnChanges, OnIn
       this.bottomBench[i].source.unsubscribe();
       this.bottomBenchTarget[i].unsubscribe();
     }
+  }
+
+  private animateKnockouts(cardIds: readonly number[]): void {
+    for (const boardCard of this.boardCards ?? []) {
+      const slot = boardCard.cardList;
+      if (!(slot instanceof PokemonCardList)) { continue; }
+      const id = slot.getPokemonCard()?.id;
+      if (!cardIds.includes(id)) { continue; }
+      const element = this.copyCardArtwork(boardCard, 'board-knockout-card');
+      if (!element) { continue; }
+      this.knockoutAnimations.get(id)?.animation.cancel();
+      const animation = element.animate([
+        { transform: 'rotate(0deg) scale(1)', opacity: 1 },
+        { transform: 'rotate(360deg) scale(0.08)', opacity: 0 }
+      ], { duration: 520, easing: 'cubic-bezier(.45, .12, .62, .92)', fill: 'both' });
+      const exit = { animation, element, bench: this.getKnockoutBenchPosition(slot) };
+      this.knockoutAnimations.set(id, exit);
+      const remove = () => this.zone.run(() => {
+        element.remove();
+        if (this.knockoutAnimations.get(id) === exit) { this.knockoutAnimations.delete(id); }
+      });
+      animation.finished.then(remove, remove);
+    }
+  }
+
+  private getKnockoutBenchPosition(slot: PokemonCardList): BenchPosition | undefined {
+    for (const player of [this.topPlayer, this.bottomPlayer]) {
+      const benchIndex = player?.bench.indexOf(slot) ?? -1;
+      if (benchIndex >= 0) {
+        const benchPosition = this.visibleBenchOrder(player).indexOf(benchIndex);
+        if (benchPosition >= 0) { return { playerId: player.id, benchIndex, benchPosition }; }
+      }
+    }
+  }
+
+  private copyCardArtwork(boardCard: BoardCardComponent, className: string): HTMLElement | undefined {
+    const source = !boardCard?.isFaceDown && boardCard?.getPreviewSource()?.element;
+    if (!source || !source.offsetWidth) { return; }
+    const layer = this.knockoutLayer;
+    const layerBounds = layer.getBoundingClientRect();
+    const bounds = source.getBoundingClientRect();
+    const width = source.offsetWidth;
+    const height = source.offsetHeight;
+    const clone = source.parentElement.cloneNode(true) as HTMLElement;
+    const artwork = clone.firstElementChild as HTMLElement;
+    artwork.classList.remove('attack-animation', 'play-basic-animation', 'evolution-animation',
+      'pokemon-inspector-opening-source', 'selected', 'selectable');
+    artwork.style.maxWidth = 'none';
+    artwork.querySelector('.effect-target')?.remove();
+    clone.classList.add(className);
+    clone.classList.toggle('upside-down', !!source.closest('.ptcg-board-player.upside-down'));
+    Object.assign(clone.style, {
+      position: 'absolute', visibility: 'visible', transform: 'none',
+      left: `${bounds.left - layerBounds.left + (bounds.width - width) / 2}px`,
+      top: `${bounds.top - layerBounds.top + (bounds.height - height) / 2}px`,
+      width: `${width}px`,
+      height: `${height}px`
+    });
+    clone.style.setProperty('--board-card-ui-width', getComputedStyle(source).getPropertyValue('--board-card-ui-width'));
+    layer.appendChild(clone);
+    return clone;
+  }
+
+  private preparePromotion(promotion: KnockoutPromotion): void {
+    const player = this.gameState.state.players.find(player => player.id === promotion.playerId);
+    const benchSlot = player?.bench[promotion.benchIndex];
+    const benchCard = this.boardCards?.find(card => card.cardList === benchSlot);
+    const element = this.copyCardArtwork(benchCard, 'board-promotion-card');
+    if (!element) { return; }
+    const previous = this.promotions.get(promotion.playerId);
+    if (previous) { this.finishPromotion(previous); }
+    const benchPosition = this.visibleBenchOrder(player).indexOf(promotion.benchIndex);
+    const motion: PromotionArtwork = { ...promotion, element, benchPosition: Math.max(0, benchPosition) };
+    this.promotions.set(player.id, motion);
+
+    const start = () => {
+      if (this.promotions.get(player.id) !== motion) { return; }
+      motion.frame = requestAnimationFrame(() => this.movePromotion(motion));
+    };
+    const knockout = this.knockoutAnimations.get(promotion.knockedOutCardId)?.animation;
+    if (knockout) { knockout.finished.then(start, start); }
+    else { start(); }
+  }
+
+  private movePromotion(motion: PromotionArtwork): void {
+    const player = this.gameState.state.players.find(player => player.id === motion.playerId);
+    const activeCard = this.boardCards?.find(card => card.cardList === player?.active);
+    const destination = this.isPromoting(player) && activeCard?.getPreviewSource()?.element;
+    if (!destination || !destination.offsetWidth) {
+      this.zone.run(() => this.finishPromotion(motion));
+      return;
+    }
+    const from = motion.element.getBoundingClientRect();
+    const to = destination.getBoundingClientRect();
+    const dx = to.left + to.width / 2 - (from.left + from.width / 2);
+    const dy = to.top + to.height / 2 - (from.top + from.height / 2);
+    const scale = to.width / from.width;
+    const animation = motion.element.animate([
+      { transform: 'translate(0px, 0px) scale(1)' },
+      { transform: `translate(${dx}px, ${dy}px) scale(${scale})` }
+    ], { duration: 320, easing: 'cubic-bezier(.25, .65, .35, 1)', fill: 'both' });
+    motion.animation = animation;
+    const finish = () => this.zone.run(() => this.finishPromotion(motion));
+    animation.finished.then(finish, finish);
+  }
+
+  private finishPromotion(motion: PromotionArtwork): void {
+    if (this.promotions.get(motion.playerId) !== motion) { return; }
+    this.promotions.delete(motion.playerId);
+    if (motion.frame !== undefined) { cancelAnimationFrame(motion.frame); }
+    motion.animation?.cancel();
+    motion.element.remove();
+  }
+
+  private clearKnockouts(): void {
+    this.promotions.forEach(motion => this.finishPromotion(motion));
+    for (const { animation, element } of this.knockoutAnimations.values()) {
+      animation.cancel();
+      element.remove();
+    }
+    this.knockoutAnimations.clear();
   }
 
   public hasActivePrompt(): boolean {
@@ -598,7 +739,7 @@ export class BoardComponent implements AfterViewInit, OnDestroy, OnChanges, OnIn
         const isOwner = isBottomOwner || isTopOwner;
         const isDeleted = this.gameState.deleted;
         const isMinimized = this.gameState.promptMinimized;
-        return !isDeleted && isOwner && !isMinimized && !this.gameState.boardReadOnly && this.getScanUrl(boardCardItem) !== undefined;
+        return !this.effectPrompt?.pending && !isDeleted && isOwner && !isMinimized && !this.gameState.boardReadOnly && this.getScanUrl(boardCardItem) !== undefined;
       },
       beginDrag: () => {
         return { ...boardCardItem, scanUrl: this.getScanUrl(boardCardItem) };
@@ -614,6 +755,7 @@ export class BoardComponent implements AfterViewInit, OnDestroy, OnChanges, OnIn
    * Handle card click during normal gameplay or selection mode
    */
   public onCardClick(card: Card, cardList: CardList) {
+    if (this.effectPrompt?.active && cardList instanceof PokemonCardList) { return; }
     // Get the current selection mode state
     let isSelectionMode = false;
     this.boardInteractionService.selectionMode$.subscribe(mode => {
@@ -625,8 +767,7 @@ export class BoardComponent implements AfterViewInit, OnDestroy, OnChanges, OnIn
       // Handle board selection if in selection mode
       this.handleSelectionModeCardClick(card, cardList);
     } else {
-      // Normal card click behavior
-      this.cardsBaseService.showCardInfo({ card, cardList });
+      this.inspectBoardCard(card, cardList);
     }
   }
 
@@ -705,8 +846,7 @@ export class BoardComponent implements AfterViewInit, OnDestroy, OnChanges, OnIn
     if (cardList !== owner?.deck || this.isZoneEmpty(cardList)) {
       return;
     }
-    const facedown = false;
-    this.cardsBaseService.showCardInfoList({ card, cardList, facedown });
+    this.cardsBaseService.showCardInfoList({ card, cardList, facedown: false, pile: { kind: 'deck', ownerName: owner.name } });
   }
 
   public onDiscardClick(card: Card, cardList: CardList) {
@@ -714,131 +854,93 @@ export class BoardComponent implements AfterViewInit, OnDestroy, OnChanges, OnIn
       return;
     }
 
-    const isBottomOwner = this.bottomPlayer?.id === this.clientId && cardList === this.bottomPlayer.discard;
-    const isDeleted = this.gameState.deleted;
+    const owner = [this.bottomPlayer, this.topPlayer].find(player => player?.discard === cardList);
+    const pile = { kind: 'discard' as const, ownerName: owner?.name };
+    const isBottomOwner = owner === this.bottomPlayer && owner?.id === this.clientId;
+    const game = this.gameState;
 
-    if (!isBottomOwner || isDeleted || this.gameState.boardReadOnly) {
-      return this.onCardListClick(card, cardList);
+    if (!isBottomOwner || game.deleted || game.boardReadOnly) {
+      this.cardsBaseService.showCardInfoList({ card, cardList, pile });
+      return;
     }
 
     const player = PlayerType.BOTTOM_PLAYER;
     const slot = SlotType.DISCARD;
 
-    const options = { enableAbility: { useFromDiscard: true }, enableAttack: false };
-    this.cardsBaseService.showCardInfoList({ card, cardList, options })
+    const getDiscardAbilities = (selected: Card, names: string[]) => {
+      const index = cardList.cards.indexOf(selected);
+      if (this.gameState !== game || index === -1) return [];
+      return this.gameService.getPokemonActions(game.gameId, { player, slot, index }, [], names).abilities;
+    };
+    this.cardsBaseService.showCardInfoList({ card, cardList, pile, getDiscardAbilities })
       .then(result => {
-        if (!result) {
+        if (!result?.ability || this.gameState !== game) {
           return;
         }
-        const gameId = this.gameState.gameId;
-
         const index = cardList.cards.indexOf(result.card);
+        if (index === -1) return;
         const target: CardTarget = { player, slot, index };
 
-        // Use ability from the card
-        if (result.ability) {
-          if (result.card.superType === SuperType.TRAINER) {
-            this.gameService.trainerAbility(gameId, result.ability, target);
-          } else if (result.card.superType === SuperType.ENERGY) {
-            this.gameService.energyAbility(gameId, result.ability, target);
-          } else {
-            this.gameService.ability(gameId, result.ability, target);
-          }
+        if (result.card.superType === SuperType.TRAINER) {
+          this.gameService.trainerAbility(game.gameId, result.ability, target);
+        } else if (result.card.superType === SuperType.ENERGY) {
+          this.gameService.energyAbility(game.gameId, result.ability, target);
+        } else {
+          this.gameService.ability(game.gameId, result.ability, target);
         }
       });
   }
 
   public onActiveClick(card: Card, cardList: CardList) {
-    // Get the current selection mode state
-    let isSelectionMode = false;
-    this.boardInteractionService.selectionMode$.subscribe(mode => {
-      isSelectionMode = mode;
-    }).unsubscribe();
-
-    // If in selection mode, handle it through the onCardClick method
-    if (isSelectionMode) {
-      this.onCardClick(card, cardList);
-      return;
-    }
-
-    // Normal processing continues below
-    const isBottomOwner = this.bottomPlayer && this.bottomPlayer.id === this.clientId;
-    const isDeleted = this.gameState.deleted;
-
-    if (!isBottomOwner || isDeleted || this.gameState.boardReadOnly) {
-      return this.onCardClick(card, cardList);
-    }
-
-    const player = PlayerType.BOTTOM_PLAYER;
-    const slot = SlotType.ACTIVE;
-    const target: CardTarget = { player, slot, index: 0 };
-
-    const options = { enableAbility: { useWhenInPlay: true }, enableAttack: true };
-    this.cardsBaseService.showCardInfo({ card, cardList, options })
-      .then(result => {
-        if (!result) {
-          return;
-        }
-        const gameId = this.gameState.gameId;
-
-        // Use ability from the card
-        if (result.ability) {
-          this.gameService.ability(gameId, result.ability, target);
-
-          // Use attack from the card
-        } else if (result.attack) {
-          this.gameService.attack(gameId, result.attack);
-        }
-      });
+    this.inspectOwnBoardCard(card, cardList, SlotType.ACTIVE, 0);
   }
 
   public onBenchClick(card: Card, cardList: CardList, index: number) {
-    // Get the current selection mode state
-    let isSelectionMode = false;
-    this.boardInteractionService.selectionMode$.subscribe(mode => {
-      isSelectionMode = mode;
-    }).unsubscribe();
+    this.inspectOwnBoardCard(card, cardList, SlotType.BENCH, index);
+  }
 
-    // If in selection mode, handle it through the onCardClick method
-    if (isSelectionMode) {
-      this.onCardClick(card, cardList);
+  private inspectOwnBoardCard(card: Card, cardList: CardList, slot: SlotType, index: number) {
+    let isSelectionMode = false;
+    this.boardInteractionService.selectionMode$.subscribe(mode => isSelectionMode = mode).unsubscribe();
+    if (isSelectionMode || this.effectPrompt?.pending || this.bottomPlayer?.id !== this.clientId
+      || this.gameState.deleted || this.gameState.boardReadOnly || this.gameState.promptMinimized) {
+      return this.onCardClick(card, cardList);
+    }
+    this.inspectBoardCard(card, cardList, { player: PlayerType.BOTTOM_PLAYER, slot, index });
+  }
+
+  private inspectBoardCard(card: Card, cardList: CardList, target?: CardTarget) {
+    if (!(card instanceof PokemonCard) || !(cardList instanceof PokemonCardList) || cardList.getPokemonCard() !== card) {
+      this.cardsBaseService.showCardInfo({ card, cardList });
       return;
     }
 
-    // Normal processing continues below
-    const isBottomOwner = this.bottomPlayer && this.bottomPlayer.id === this.clientId;
-    const isDeleted = this.gameState.deleted;
-
-    if (!isBottomOwner || isDeleted || this.gameState.boardReadOnly) {
-      return this.onCardClick(card, cardList);
-    }
-
-    const player = PlayerType.BOTTOM_PLAYER;
-    const slot = SlotType.BENCH;
-    const target: CardTarget = { player, slot, index };
-    const hasUseOnBenchAttack = card.attacks?.some(attack => attack.useOnBench);
-    const isOnBench = cardList !== this.gameState.state.players[this.gameState.state.activePlayer].active;
-
-    const options = {
-      enableAbility: { useWhenInPlay: true },
-      enableAttack: !isOnBench || hasUseOnBenchAttack,
-      enableBenchAttack: hasUseOnBenchAttack
-    };
-
-    this.cardsBaseService.showCardInfo({ card, cardList, options })
+    const game = this.gameState;
+    const gameId = game.gameId;
+    const activeOwner = cardList === this.bottomPlayer?.active ? this.bottomPlayer
+      : cardList === this.topPlayer?.active ? this.topPlayer : undefined;
+    const retreatCost = activeOwner ? this.gameService.getRetreatCost(gameId, activeOwner.id) ?? card.retreat : undefined;
+    const canRetreat = target?.slot === SlotType.ACTIVE && this.gameService.canStartRetreat(gameId);
+    const checkPokemonActions = target
+      ? (attacks: string[], abilities: string[]) => this.gameService.getPokemonActions(gameId, target, attacks, abilities)
+      : undefined;
+    const source = this.boardCards?.find(boardCard => boardCard.cardList === cardList)?.getPreviewSource();
+    const layout = source?.layout ?? { width: 100, overlayWidth: '100px', opponentSide: cardList === this.topPlayer?.active };
+    this.cardsBaseService.showCardInfo({
+      card, cardList, presentation: 'pokemon', retreatCost, canRetreat, checkPokemonActions,
+      previewOrigin: source && { element: source.element, bounds: source.element.getBoundingClientRect() },
+      pokemonArtwork: { template: this.pokemonCardArtwork, context: { $implicit: cardList, layout } }
+    })
       .then(result => {
-        if (!result) {
+        if (!result || !target || this.gameState !== game) {
           return;
         }
-        const gameId = this.gameState.gameId;
-
         if (result.ability) {
           this.gameService.ability(gameId, result.ability, target);
         } else if (result.attack) {
-          const attack = card.attacks.find(a => a.name === result.attack);
-          if (attack && (attack.useOnBench || !isOnBench)) {
-            this.gameService.attack(gameId, result.attack);
-          }
+          this.gameService.attack(gameId, result.attack);
+        } else if (result.retreat && canRetreat) {
+          this.gameService.startRetreat(gameId);
         }
       });
   }

@@ -6,6 +6,7 @@ import { AlertService } from '../../../shared/alert/alert.service';
 import { CardsBaseService } from '../../../shared/cards/cards-base.service';
 import { GameService } from '../../../api/services/game.service';
 import { LocalGameState } from '../../../shared/session/session.interface';
+import { gameActionError } from '../../../shared/services/game-copy';
 
 @Component({
   selector: 'ptcg-prompt-choose-attack',
@@ -55,8 +56,7 @@ export class PromptChooseAttackComponent {
 
         const blocked = this.prompt.options.blocked;
         if (blocked.some(b => b.index === index && b.attack === attack)) {
-          const message = 'GAME_MESSAGES.' + this.prompt.options.blockedMessage;
-          this.alertService.toast(this.translate.instant(message));
+          this.alertService.toast(gameActionError(this.translate, this.prompt.options.blockedMessage));
           return;
         }
 

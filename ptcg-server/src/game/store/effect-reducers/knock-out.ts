@@ -226,5 +226,6 @@ export function discardKnockedOutPokemon(store: StoreLike, state: State, effect:
       state = MOVE_CARDS(store, state, heldEnergy, effect.player.discard);
     }
   }
+  if (!rescued) store.recordPokemonKnockout?.(card.id);
   return state;
 }

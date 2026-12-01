@@ -1,7 +1,7 @@
 <div class="ptcg-prompt-title">
-  <h2 translate>PROMPT_SELECT_TITLE</h2>
+  <h2 id="ptcg-action-title" translate>PROMPT_SELECT_TITLE</h2>
   <div class="ptcg-u-spacer"></div>
-  <button mat-button mat-icon-button (click)="minimize()">
+  <button type="button" mat-icon-button [attr.aria-label]="'PROMPT_INSPECT_BOARD' | translate" (click)="minimize()">
     <svg class="ptcg-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7.41 8.59 12 13.17l4.59-4.58L18 10l-6 6-6-6z"></path></svg>
   </button>
 </div>
@@ -10,16 +10,15 @@
   <p [translate]="'GAME_MESSAGES.' + message"></p>
 
   <div class="options">
-    <ptcg-hover-highlight *ngFor="let option of options; index as i" (click)="selectOption(i)" [enabled]="!disabled[i]">
-      <div class="option" [class.selected]="result !== -1 && result === i" [class.disabled]="disabled[i]">
-        <div class="option-text">{{ option }}</div>
-      </div>
-    </ptcg-hover-highlight>
+    <button type="button" class="option" *ngFor="let option of options; index as i"
+      [class.selected]="result === i" [disabled]="gameState.deleted || disabled[i]" (click)="selectOption(i)">
+      {{ option }}
+    </button>
   </div>
 </div>
 
-<!-- <div class="ptcg-prompt-actions">
-  <button mat-raised-button *ngIf="allowCancel" [disabled]="gameState.deleted" (click)="cancel()">
+<div *ngIf="allowCancel" class="ptcg-prompt-actions">
+  <button type="button" mat-button [disabled]="gameState.deleted" (click)="cancel()">
     {{ 'BUTTON_CANCEL' | translate }}
-  </button> -->
-<!-- </div> -->
+  </button>
+</div>

@@ -41,7 +41,7 @@
   display: flex;
   flex-wrap: wrap;
   padding: 6px map-get($padding, small);
-  background-color: #1a202c7a;
+  background-color: var(--ptcg-surface-muted);
   position: relative;
   gap: 2px 0;
 
@@ -52,7 +52,7 @@
   display: flex;
   align-items: center;
   padding: 4px map-get($padding, small);
-  background-color: #2127347a;
+  background-color: var(--ptcg-surface-raised);
 }
 
 .subtitle-set-code {
@@ -92,8 +92,8 @@
 }
 
 .tag {
-  background-color: #4a5568;
-  color: #ffffff;
+  background-color: var(--ptcg-glass-selected);
+  color: var(--ptcg-text);
   padding: 2px 6px;
   border-radius: 4px;
   font-size: 10px;
@@ -120,13 +120,13 @@
   }
 }
 
-.attack-name {
-  padding: 0 map-get($padding, small);
-}
-
 .attack-header {
   align-items: center;
   display: flex;
+
+  .attack-name {
+    padding: 0 map-get($padding, small);
+  }
 }
 
 .attack-header+.card-text {
@@ -136,7 +136,7 @@
 .stats {
   border-radius: map-get($padding, small);
   display: flex;
-  background-color: #2127347a;
+  background-color: var(--ptcg-surface-raised);
 }
 
 .stats ptcg-hover-highlight {
@@ -188,18 +188,20 @@ ptcg-energy {
   width: 100%;
   padding: 5px 12px;
   margin-bottom: 6px;
-  border: 1px solid rgba(255, 255, 255, 0.2);
+  border: 1px solid var(--ptcg-glass-stroke);
   border-radius: map-get($padding, small);
-  background-color: rgba(255, 255, 255, 0.08);
-  color: rgba(255, 255, 255, 0.85);
+  background-color: var(--ptcg-glass-selected);
+  color: var(--ptcg-text);
   font-size: 13px;
   font-weight: 500;
   cursor: pointer;
   transition: background-color 0.2s ease;
 
   &:hover {
-    background-color: rgba(255, 255, 255, 0.15);
+    background-color: var(--ptcg-glass-pressed);
   }
+
+  &:focus-visible { outline: 2px solid var(--ptcg-focus); outline-offset: 2px; }
 
   .ptcg-icon {
     font-size: 16px;

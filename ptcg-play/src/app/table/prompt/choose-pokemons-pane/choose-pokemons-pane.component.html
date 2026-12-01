@@ -4,8 +4,12 @@
     <ng-container *ngFor="let item of row.items">
       <ptcg-board-card *ngIf="item.pokemonItem.cardList.cards.length > 0" [inPrompt]="true" [dropTarget]="item.target"
         [class.small-card]="hasMultipleCards(row.pokemonRow)" ptcgDropHighlight="outside"
+        role="button" tabindex="0" [attr.aria-label]="item.pokemonItem.cardList.getPokemonCard()?.name"
+        [attr.aria-pressed]="item.pokemonItem.selected"
+        (keydown.enter)="onCardClick(item.pokemonItem)"
+        (keydown.space)="$event.preventDefault(); onCardClick(item.pokemonItem)"
         [ptcgDropHighlightVisible]="item.pokemonItem.selected || (item.highlight$ | async)"
-        [cardList]="item.pokemonItem.cardList" (cardClick)="onCardClick(item.pokemonItem)">
+        [cardList]="item.pokemonItem.cardList" (click)="onCardClick(item.pokemonItem)">
       </ptcg-board-card>
     </ng-container>
   </div>

@@ -12,13 +12,14 @@ import { getWillCoinChoicePlayer, readChosenCoinSide, suppressesWillCoinChoice, 
   withoutWillCoinChoice } from './prefabs/will-coin-choice';
 import { preflightCopiedOpponentAttacks, resolveCopyAttackSessions } from './prefabs/copy-attack-delegation';
 import { Action } from './actions/action';
+import { AttackAction, RetreatStartAction, UseAbilityAction, UseEnergyAbilityAction, UseTrainerAbilityAction } from './actions/game-actions';
 import { AbortGameAction } from './actions/abort-game-action';
 import { AppendLogAction } from './actions/append-log-action';
 import { ConcedeAction } from './actions/concede-action';
 import { Card } from './card/card';
 import { PokemonCard } from './card/pokemon-card';
 import { TrainerCard } from './card/trainer-card';
-import { Stage, TrainerType } from './card/card-types';
+import { CardType, Stage, TrainerType } from './card/card-types';
 import { AfterAttachEnergyEffect, AfterAttachEnergyFromHandEffect, AttachEnergyEffect, AttachEnergyFromHandEffect,
   CheckAttackCoinReflipEffect, CheckEnergyAttachmentEffect, CopiedSupporterEffect } from './effects/play-card-effects';
 import { resolveHandEnergyAttachments } from './prefabs/hand-energy-attachment';
@@ -117,6 +118,10 @@ export class Store implements StoreLike {
       state.benchSizeChangeHandled = false;
     }
     this.state = this.calculatePlayability(state);
+  }
+
+  public recordPokemonKnockout(cardId: number): void {
+    this.handler.onPokemonKnockedOut?.(cardId);
   }
 
   public dispatch(action: Action, clientRoleId?: number): State {
@@ -721,6 +726,119 @@ export class Store implements StoreLike {
     probe.state = state;
     probe.calculatingPlayability = true;
     return probe;
+  }
+
+  public getHandPlayTargets(playerId: number, handIndex: number): CardTarget[] {
+    const player = this.getActionPlayer(playerId);
+    const card = player?.hand.cards[handIndex];
+    if (!player || !card) return [];
+
+    const owner = PlayerType.BOTTOM_PLAYER;
+    const canPlay = (target: CardTarget) => this.canStartAction(
+      new PlayCardAction(playerId, handIndex, target), playCardReducer
+    );
+    if (card instanceof TrainerCard && card.trainerType !== TrainerType.TOOL) {
+      const board = { player: owner, slot: SlotType.BOARD, index: 0 };
+      if (canPlay(board)) return [board];
+    }
+
+    const targets: CardTarget[] = [];
+    player.forEachPokemon(owner, (_list, _card, target) => {
+      if (canPlay(target)) targets.push(target);
+    });
+    if (card instanceof PokemonCard && (card.stage === Stage.BASIC
+      || card.powers.some(power => power.useFromHand && power.useFromHandToBench))) {
+      // Keep the same first-open Bench placement as dragging a Basic onto the Bench.
+      const index = player.bench.findIndex((slot, i) => slot.cards.length === 0
+        && canPlay({ player: owner, slot: SlotType.BENCH, index: i }));
+      if (index !== -1) targets.push({ player: owner, slot: SlotType.BENCH, index });
+    }
+    return targets;
+  }
+
+  public canStartRetreat(playerId: number): boolean {
+    return !!this.getActionPlayer(playerId)?.active.getPokemonCard()
+      && this.canStartAction(new RetreatStartAction(playerId), playerTurnReducer);
+  }
+
+  /** Resolve the Active Pokémon's cost without starting a retreat or publishing state. */
+  public getRetreatCost(playerId: number): CardType[] | undefined {
+    const index = this.state.players.findIndex(player => player.id === playerId);
+    if (!this.state.players[index]?.active.getPokemonCard()) return undefined;
+
+    const copy: State = deepClone(this.state);
+    const probe = this.createPlayabilityProbe(copy, this.state);
+    try {
+      const effect = new CheckRetreatCostEffect(copy.players[index]);
+      probe.reduceEffect(copy, effect);
+      return effect.cost;
+    } catch {
+      return undefined;
+    } finally {
+      probe.cleanup();
+    }
+  }
+
+  public getPokemonActions(playerId: number, target: CardTarget, attacks: string[], abilities: string[]): {
+    attacks: string[]; abilities: string[];
+  } {
+    const player = this.getActionPlayer(playerId);
+    if (!player || target.player !== PlayerType.BOTTOM_PLAYER) return { attacks: [], abilities: [] };
+
+    if (target.slot === SlotType.HAND) {
+      const card = player.hand.cards[target.index];
+      return { attacks: [], abilities: card instanceof PokemonCard ? abilities.filter(name =>
+        card.powers.some(power => power.name === name && power.useFromHand)
+        && this.canStartAction(new UseAbilityAction(playerId, name, target), playerTurnReducer)
+      ) : [] };
+    }
+
+    if (target.slot === SlotType.DISCARD) {
+      const card = player.discard.cards[target.index];
+      const DiscardAbilityAction = card instanceof PokemonCard ? UseAbilityAction
+        : card instanceof TrainerCard ? UseTrainerAbilityAction
+        : card instanceof EnergyCard ? UseEnergyAbilityAction : undefined;
+      return { attacks: [], abilities: DiscardAbilityAction ? abilities.filter(name =>
+        card.powers.some(power => power.name === name && power.useFromDiscard)
+        && this.canStartAction(new DiscardAbilityAction(playerId, name, target), playerTurnReducer)
+      ) : [] };
+    }
+
+    const slot = target.slot === SlotType.ACTIVE ? player.active
+      : target.slot === SlotType.BENCH ? player.bench[target.index] : undefined;
+    if (!slot?.getPokemonCard()) return { attacks: [], abilities: [] };
+
+    return {
+      attacks: attacks.filter(name => {
+        // AttackAction takes a name. Mirror the engine's choice of the last
+        // matching Bench attacker so a different slot cannot start its attack.
+        const benchSource = player.bench.filter(bench => bench.getPokemonCard()?.attacks
+          .some(attack => attack.name === name && attack.useOnBench)).pop();
+        return (benchSource ?? player.active) === slot
+          && this.canStartAction(new AttackAction(playerId, name), playerTurnReducer);
+      }),
+      abilities: abilities.filter(name => this.canStartAction(new UseAbilityAction(playerId, name, target), playerTurnReducer))
+    };
+  }
+
+  private getActionPlayer(playerId: number): Player | undefined {
+    const { phase, players, activePlayer, prompts } = this.state;
+    const player = players[activePlayer];
+    return phase === GamePhase.PLAYER_TURN && player?.id === playerId
+      && !prompts.some(prompt => prompt.result === undefined) ? player : undefined;
+  }
+
+  private canStartAction(action: Action, reduce: typeof playCardReducer): boolean {
+    const copy: State = deepClone(this.state);
+    const probe = this.createPlayabilityProbe(copy, this.state);
+    try {
+      reduce(probe, copy, action);
+      return true;
+    } catch {
+      return false;
+    } finally {
+      probe.cleanup();
+    }
   }
 
   private checkEnergyAttachment(state: State, attachment: AttachEnergyEffect): void {

@@ -81,7 +81,8 @@ describe('responsive bench and drops', () => {
     board.bottomPlayer.prizes = [prize, new CardList()];
     expect(board.getPrizeCount(board.bottomPlayer)).toBe(1);
     board.onDeckClick(undefined, board.bottomPlayer.deck);
-    expect(cards.showCardInfoList).toHaveBeenCalledWith({ card: undefined, cardList: board.bottomPlayer.deck, facedown: false });
+    expect(cards.showCardInfoList).toHaveBeenCalledWith({ card: undefined, cardList: board.bottomPlayer.deck, facedown: false,
+      pile: { kind: 'deck', ownerName: board.bottomPlayer.name } });
     board.onPrizesModalClick(board.bottomPlayer);
     expect(cards.showCardInfoList.calls.count()).toBe(2);
   });
@@ -89,7 +90,8 @@ describe('responsive bench and drops', () => {
   it('opens opponent discard for browsing without enabling actions from our discard', () => {
     const card = new Basic(); board.topPlayer.discard.cards = [card];
     board.onDiscardClick(card, board.topPlayer.discard);
-    expect(cards.showCardInfoList).toHaveBeenCalledOnceWith({ card, cardList: board.topPlayer.discard });
+    expect(cards.showCardInfoList).toHaveBeenCalledOnceWith({ card, cardList: board.topPlayer.discard,
+      pile: { kind: 'discard', ownerName: board.topPlayer.name } });
   });
 
   it('browses either public Lost Zone and ignores empty piles', () => {

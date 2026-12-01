@@ -1,5 +1,5 @@
-import { Component, OnChanges, Input, Output, EventEmitter, OnDestroy } from '@angular/core';
-import { Card, SuperType, Stage, PowerType, EnergyType, TrainerType, TrainerCard, PokemonCardList, EnergyCard, CardTag, PokemonCard, StateUtils } from 'ptcg-server';
+import { Component, OnChanges, Input, Output, EventEmitter, OnDestroy, TemplateRef } from '@angular/core';
+import { Attack, Card, CardType, SuperType, Stage, Power, PowerType, EnergyType, TrainerType, TrainerCard, PokemonCardList, EnergyCard, CardTag, PokemonCard, StateUtils } from 'ptcg-server';
 import { MatDialog } from '@angular/material/dialog';
 import { Subscription } from 'rxjs';
 
@@ -18,10 +18,23 @@ export interface CardInfoPaneOptions {
 
 export interface CardInfoPaneAction {
   card: Card;
+  retreat?: boolean;
   attack?: string;
   ability?: string;
   trainer?: boolean;
   cardList?: PokemonCardList;
+}
+
+export type PokemonActionCheck = (attacks: string[], abilities: string[]) => { attacks: string[]; abilities: string[] };
+
+export interface PokemonArtwork {
+  template: TemplateRef<object>;
+  context: object;
+}
+
+export interface DiscardActions {
+  powers: Power[];
+  enabled: string[];
 }
 
 function hasHp(obj: any): obj is { hp: number | string } {
@@ -42,6 +55,12 @@ export class CardInfoPaneComponent implements OnChanges, OnDestroy {
   @Input() facedown: boolean;
   @Input() cardList: PokemonCardList;
   @Input() options: CardInfoPaneOptions = {};
+  @Input() pokemonInspector = false;
+  @Input() pokemonArtwork?: PokemonArtwork;
+  @Input() discardActions?: DiscardActions;
+  @Input() retreatCost?: CardType[];
+  @Input() canRetreat = false;
+  @Input() checkPokemonActions?: PokemonActionCheck;
   @Output() action = new EventEmitter<CardInfoPaneAction>();
 
   public enabledAbilities: { [name: string]: boolean } = {};
@@ -52,6 +71,14 @@ export class CardInfoPaneComponent implements OnChanges, OnDestroy {
   public EnergyType = EnergyType;
   public TrainerType = TrainerType;
   public CardTag = CardTag;
+  public pokemon?: PokemonCard;
+  public primaryType?: string;
+  public inspectorAttacks: Attack[] = [];
+  public inspectorPowers: Power[] = [];
+  public availableAttacks = new Set<string>();
+  public availablePowers = new Set<string>();
+  public attachmentCards: Card[] = [];
+  public selectedAttachment?: Card;
 
   private subscriptions: Subscription[] = [];
 
@@ -115,7 +142,36 @@ export class CardInfoPaneComponent implements OnChanges, OnDestroy {
     this.action.next(action);
   }
 
+  public toggleAttachments(): void {
+    if (this.selectedAttachment) {
+      this.selectedAttachment = undefined;
+      return;
+    }
+
+    const attached = new Set([...this.cardList.energies.cards, ...this.cardList.tools]);
+    const stack = this.cardList.cards.filter(card => !attached.has(card)).reverse();
+    this.attachmentCards = [...new Set([this.card, ...stack, ...attached])];
+    this.selectedAttachment = this.card;
+  }
+
   ngOnChanges() {
+    if (this.discardActions) {
+      this.primaryType = this.card instanceof PokemonCard ? CardType[this.card.cardType]?.toLowerCase() : undefined;
+      this.inspectorPowers = this.discardActions.powers;
+      this.availablePowers = new Set(this.discardActions.enabled);
+      return;
+    }
+    if (this.pokemonInspector && this.card instanceof PokemonCard && this.cardList instanceof PokemonCardList) {
+      this.pokemon = this.card;
+      this.primaryType = CardType[this.cardList.cardTypes?.[0] ?? this.pokemon.cardType]?.toLowerCase();
+      this.inspectorAttacks = this.getDisplayAttacks();
+      this.inspectorPowers = this.getDisplayPowers();
+      const available = this.checkPokemonActions?.(this.inspectorAttacks.map(attack => attack.name),
+        this.inspectorPowers.filter(power => power.useWhenInPlay).map(power => power.name));
+      this.availableAttacks = new Set(available?.attacks);
+      this.availablePowers = new Set(available?.abilities);
+      return;
+    }
     // Build map of enabled powers
     if (this.options.enableAbility) {
       this.enabledAbilities = this.buildEnabledAbilities();

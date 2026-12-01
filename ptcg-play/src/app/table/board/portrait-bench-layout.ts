@@ -1,5 +1,9 @@
 const ASPECT_RATIO = 1.37;
 const TOP_HAND_COUNT_SPACE = 28;
+const MAX_BENCH_CAPACITY = 8;
+export const MIN_BOARD_WIDTH = 260;
+export const MIN_BOARD_HEIGHT = 300;
+
 
 export function activeCardSize(width: number, height: number, scale: number): number {
   return (width <= 390 && height <= 600 ? 72 : 87) * scale;
@@ -8,7 +12,11 @@ export function activeCardSize(width: number, height: number, scale: number): nu
 /** Reserve both player areas by viewport, never by the number of cards in play. */
 export function portraitBenchLayout(width: number, height: number, scale: number,
   capacities: number[], normalHandSpace: number) {
-  const activeHeight = activeCardSize(width, height, scale) * ASPECT_RATIO;
+  const activeSize = activeCardSize(width, height, scale);
+  const activeHeight = activeSize * ASPECT_RATIO;
+  if (height < 464) {
+    return shortBoardLayout(width, height, scale, capacities, normalHandSpace);
+  }
   // Give the height reclaimed by compact Active cards to the visible hand.
   const minimumHandSpace = 74 + 2 * (87 * scale * ASPECT_RATIO - activeHeight);
   const overhead = (rows: number, gap: number) => 12 + (rows - 1) * gap;
@@ -73,6 +81,54 @@ export function portraitBenchLayout(width: number, height: number, scale: number
     topColumns = alternateColumns;
     topSize = alternateSize;
   }
-  return { topColumns, bottomColumns, topSize, bottomSize, handSpace, playerGap, boardGap,
-    topFieldHeight, bottomFieldHeight };
+  if (topSize < Math.min(32 * scale, widthLimit(MAX_BENCH_CAPACITY, 6, true))) {
+    return shortBoardLayout(width, height, scale, capacities, normalHandSpace);
+  }
+  return { activeSize, topColumns, bottomColumns, topSize, bottomSize, handSpace, playerGap, boardGap, topFieldHeight };
+}
+
+
+// Keep both Actives on the same center line, with room for both benches and
+// the hand. Reserve space using the largest bench supported by the game.
+function shortBoardLayout(width: number, height: number, scale: number, capacities: number[], normalHandSpace: number) {
+  const handSpace = Math.min(normalHandSpace, 74);
+  const playerGap = 4;
+  const boardGap = 4;
+  const fieldHeight = (height - 4 - handSpace - boardGap - TOP_HAND_COUNT_SPACE) / 2;
+  const cardHeight = fieldHeight - playerGap - 12;
+  const activeSize = Math.min(activeCardSize(width, height, scale), cardHeight * 0.56 / ASPECT_RATIO);
+  const benchSize = (rows: number) => {
+    const columns = MAX_BENCH_CAPACITY / rows;
+    return Math.min(69 * scale, (width - 116 - (columns - 1) * 6) / columns,
+      (cardHeight - activeSize * ASPECT_RATIO - (rows - 1) * 6) / (rows * ASPECT_RATIO));
+  };
+  const oneRow = benchSize(1);
+  const twoRows = benchSize(2);
+  const rows = twoRows > oneRow + 4 * scale ? 2 : 1;
+  const size = rows === 1 ? oneRow : twoRows;
+  const [topColumns, bottomColumns] = capacities.map(capacity => Math.ceil(capacity / rows));
+  return { activeSize, topColumns, bottomColumns, topSize: size, bottomSize: size,
+    handSpace, playerGap, boardGap, topFieldHeight: fieldHeight + TOP_HAND_COUNT_SPACE };
+}
+
+/** Fit two Bench rows above the counter tray in the portrait attack view. */
+export function phantomBenchLayout(width: number, height: number, scale: number, capacities: number[]) {
+  const [topColumns, bottomColumns] = capacities.map(capacity => Math.ceil(capacity / 2));
+  const topRows = Math.min(capacities[0], 2);
+  const bottomRows = 2;
+  const instructionGap = Math.min(86, Math.max(68, width * .145));
+  const topGaps = (topRows - 1) * 4;
+  const bottomGaps = instructionGap;
+  const playerGap = 6;
+  const boardGap = 6;
+  const handSpace = 8;
+  const available = height - 4 - handSpace - TOP_HAND_COUNT_SPACE - 24 - topGaps - bottomGaps - 2 * playerGap - boardGap;
+  const activeSize = Math.min(114 * scale, width * .23, available * .42 / (2 * ASPECT_RATIO));
+  const activeHeight = activeSize * ASPECT_RATIO;
+  const size = Math.min(112 * scale, (available - 2 * activeHeight) / ((topRows + bottomRows) * ASPECT_RATIO),
+    (width - 112 - (topColumns - 1) * 4) / topColumns,
+    (width - 112 - (bottomColumns - 1) * 6) / bottomColumns);
+  const topFieldHeight = TOP_HAND_COUNT_SPACE + activeHeight + playerGap + topRows * size * ASPECT_RATIO + topGaps + 12;
+  return { activeSize, topColumns, bottomColumns, topSize: size, bottomSize: size,
+    handSpace, playerGap, boardGap, topFieldHeight, instructionGap };
 }

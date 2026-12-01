@@ -1,7 +1,10 @@
 @use '~@angular/material' as mat;
+@use './glass-material' as glass;
+@use '../app/shared/cards/card-info-pane/pokemon-inspector';
 
 @import './_theme.scss';
 @import "variables.scss";
+@import "./glass";
 @import "global.scss";
 @import "utils.scss";
 
@@ -18,14 +21,6 @@ $ptcg-warn: mat.define-palette(mat.$deep-orange-palette);
 // Create the theme object (a Sass map containing all of the palettes).
 $ptcg-dark-theme: mat.define-dark-theme($ptcg-primary, $ptcg-accent, $ptcg-warn);
 $ptcg-light-theme: mat.define-light-theme($ptcg-primary, $ptcg-accent, $ptcg-warn);
-
-$ptcg-colors: (
-  ability: #e3350d,
-  poke-body: #4dad5b
-);
-
-$ptcg-dark-theme: map-merge($ptcg-dark-theme, (ptcg: $ptcg-colors));
-$ptcg-light-theme: map-merge($ptcg-light-theme, (ptcg: $ptcg-colors));
 
 // Include theme styles for core and each component used in your app.
 // Alternatively, you can import and @include the theme mixins for each component
@@ -66,3 +61,53 @@ $config: mat.define-typography-config($body-2: mat.define-typography-level(14px,
 @include ptcg-typography($config);
 
 @import './light-theme-overrides.scss';
+
+// CDK dialogs are attached outside the table, so artwork, hands and drag
+// previews stay in the table's own stacking context underneath the overlay.
+.cdk-overlay-container .mat-dialog-container,
+.cdk-overlay-container .mat-select-panel {
+  @include glass.surface(menu);
+  border-radius: var(--ptcg-radius-menu);
+}
+
+.cdk-overlay-container .ptcg-card-inspector-dialog .mat-dialog-container {
+  overflow: visible;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+.cdk-overlay-container .ptcg-pile-dialog .mat-dialog-container {
+  overflow: hidden;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+.cdk-overlay-backdrop.cdk-overlay-dark-backdrop {
+  background: var(--ptcg-glass-scrim);
+}
+
+:is(.mat-raised-button, .mat-button, .mat-fab, .mat-icon-button):focus-visible {
+  @include glass.focus;
+}
+
+:is(.mat-dialog-actions, .ptcg-prompt-actions) :is(.mat-raised-button, .mat-button) {
+  border-radius: var(--ptcg-radius-pill);
+  min-height: 40px;
+}
+
+html .mat-progress-spinner.mat-spinner circle {
+  stroke: var(--ptcg-focus);
+}
+
+html .mat-progress-bar .mat-progress-bar-fill::after {
+  background-color: var(--ptcg-focus);
+}

@@ -1,4 +1,5 @@
-import { Card, EnergyCard, PokemonCard, SuperType, TrainerCard, TrainerType } from 'ptcg-server';
+import { Card, SuperType, TrainerCard, TrainerType } from 'ptcg-server';
+import { cardCopyKey } from '../../shared/cards/card-copy-key';
 import { HandItem } from './hand-item.interface';
 
 export interface HandStack extends HandItem {
@@ -9,30 +10,6 @@ export interface HandStack extends HandItem {
 }
 
 const trainerOrder = [TrainerType.SUPPORTER, TrainerType.ITEM, TrainerType.TOOL, TrainerType.STADIUM];
-const effects = new WeakMap<Function, number>();
-let nextEffectId = 0;
-
-function effectId(effect: Function | undefined): number | undefined {
-  if (!effect) { return undefined; }
-  if (!effects.has(effect)) { effects.set(effect, ++nextEffectId); }
-  return effects.get(effect);
-}
-
-/** Ignore print/artwork metadata while preserving differences in rules and effects. */
-export function handCardKey(card: Card): string {
-  const pokemon = card as PokemonCard;
-  const trainer = card as TrainerCard;
-  const energy = card as EnergyCard;
-  return JSON.stringify([
-    card.superType, card.name, card.tags.filter(tag => tag !== 'Holo'),
-    pokemon.cardType, pokemon.additionalCardTypes, pokemon.pokemonType, pokemon.stage, pokemon.hp,
-    pokemon.evolvesFrom, pokemon.evolvesTo, pokemon.evolvesFromBase, pokemon.evolvesToStage,
-    card.retreat, pokemon.weakness, pokemon.resistance, card.attacks, card.powers,
-    trainer.trainerType, trainer.text, trainer.firstTurn, trainer.putIntoPlay,
-    energy.energyType, energy.provides, energy.blendedEnergies, energy.blendedEnergyCount,
-    effectId(card.reduceEffect), effectId(card.canPlay)
-  ], (_key, value) => typeof value === 'function' ? value.toString() : value);
-}
 
 function compareCards(a: Card, b: Card): number {
   if (a.superType !== b.superType) { return a.superType - b.superType; }
@@ -53,7 +30,7 @@ export function buildHandStacks(items: HandItem[], playableIds: number[], faceDo
   const playable = new Set(playableIds);
   items.forEach(item => {
     // Hidden hands must not reveal duplicate counts or category ordering.
-    const key = faceDown ? `hidden-${item.index}` : handCardKey(item.card);
+    const key = faceDown ? `hidden-${item.index}` : cardCopyKey(item.card);
     if (!groups.has(key)) { groups.set(key, []); }
     groups.get(key).push(item);
   });

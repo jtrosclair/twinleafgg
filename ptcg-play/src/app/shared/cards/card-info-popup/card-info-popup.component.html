@@ -1,15 +1,47 @@
-<mat-dialog-content>
-  <ptcg-card-info-pane [card]="card" [cardList]="cardList" [facedown]="facedown" [options]="options"
-    (action)="close($event)">
-  </ptcg-card-info-pane>
-</mat-dialog-content>
+<h2 *ngIf="inspector" mat-dialog-title class="cdk-visually-hidden">
+  {{ facedown ? ('TABLE_CARD_FACE_DOWN' | translate) : card?.name }}
+</h2>
 
-<mat-dialog-actions>
-  <button mat-raised-button *ngIf="cardList" [disabled]="!card" (click)="showCardList()">
-    {{ 'CARDS_SHOW_CARD_LIST' | translate }}
-  </button>
-  <span class="ptcg-u-spacer"></span>
-  <button mat-raised-button (click)="close()" cdkFocusInitial>
-    {{ 'BUTTON_CLOSE' | translate }}
-  </button>
-</mat-dialog-actions>
+<ptcg-card-info-pane *ngIf="presentation === 'pokemon' || discardActions" [card]="card" [cardList]="cardList"
+  [pokemonInspector]="true" [pokemonArtwork]="pokemonArtwork" [retreatCost]="retreatCost" [canRetreat]="canRetreat"
+  [checkPokemonActions]="checkPokemonActions" [discardActions]="discardActions" (action)="close($event)">
+  <div class="pokemon-controls">
+    <button type="button" class="inspector-control pokemon-close-button" (click)="close()" cdkFocusInitial>
+      {{ 'BUTTON_CLOSE' | translate }}
+    </button>
+  </div>
+</ptcg-card-info-pane>
+
+<section *ngIf="presentation === 'hand' || (presentation === 'pile' && !discardActions)" class="hand-inspector">
+  <ptcg-card class="hand-inspector-art" [card]="card" [artworksContext]="cardList" [cardback]="facedown"
+    [showCardName]="false"></ptcg-card>
+  <div class="inspector-controls hand-controls">
+    <button type="button" *ngFor="let power of handAbilities" class="inspector-control primary"
+      (click)="close({ card: card, ability: power.name })">{{ power.name }}</button>
+    <button type="button" class="inspector-control inspector-icon" (click)="close()" cdkFocusInitial
+      [attr.aria-label]="'BUTTON_CLOSE' | translate" [title]="'BUTTON_CLOSE' | translate">
+      <span class="hand-close-icon" aria-hidden="true"></span>
+    </button>
+  </div>
+</section>
+
+<div *ngIf="!presentation">
+  <mat-dialog-content>
+    <ptcg-card-info-pane [card]="card" [cardList]="cardList" [facedown]="facedown" [options]="options"
+      (action)="close($event)">
+    </ptcg-card-info-pane>
+  </mat-dialog-content>
+
+  <mat-dialog-actions>
+    <button mat-raised-button *ngIf="cardList" [disabled]="!card" (click)="showCardList()">
+      {{ cardListLabel | translate }}
+    </button>
+    <span class="ptcg-u-spacer"></span>
+    <button mat-raised-button type="button" *ngIf="canRetreat" (click)="close({ card: card, retreat: true })">
+      {{ 'TABLE_RETREAT' | translate }}
+    </button>
+    <button mat-raised-button (click)="close()" cdkFocusInitial>
+      {{ 'BUTTON_CLOSE' | translate }}
+    </button>
+  </mat-dialog-actions>
+</div>
