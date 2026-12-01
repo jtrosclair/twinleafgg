@@ -204,39 +204,6 @@ ptcg-board-zone-button.opponent-discard, ptcg-board-zone-button.player-discard {
   .ptcg-board-bench { align-self: start; }
 }
 
-:host(.portrait-tablet-board) {
-  --tablet-side-center: calc((100% - 2 * var(--active-card-size) - 28px) / 4);
-  --tablet-rail-inset: max(0px, calc((100% - 4 * var(--bench-card-size) - 30px) / 2 - 54px));
-
-  .ptcg-board-player {
-    grid-template-rows: var(--tablet-active-track-height) minmax(0, 1fr);
-    // Let taps reach the other Active where it extends into this field.
-    pointer-events: none;
-
-    > * { pointer-events: auto; }
-  }
-
-  .ptcg-board-active {
-    align-self: end;
-    position: relative;
-    transform: translateX(calc(var(--active-card-size) / 2 + 14px));
-  }
-
-  .ptcg-board-player ptcg-board-zone-button {
-    top: calc(var(--tablet-active-track-height) + var(--player-gap) + (var(--bench-height) - var(--zone-rail-height)) / 2);
-    left: var(--tablet-rail-inset);
-  }
-
-  .ptcg-board-player ptcg-board-zone-button.player-discard { left: auto; right: var(--tablet-rail-inset); }
-  .ptcg-board-player.upside-down ptcg-board-zone-button.opponent-discard {
-    --zone-rail-height: calc(min(156px, var(--bench-height) - 12px) + 16px);
-    left: var(--tablet-rail-inset);
-  }
-
-  .board-shared-zones { left: var(--tablet-side-center); }
-  .player-deck-count, .player-end-turn { right: var(--tablet-side-center); }
-}
-
 :host(.scrollable-board) {
   overflow: auto;
   scrollbar-width: none;

@@ -34,28 +34,25 @@ export function activeCardSize(width: number, height: number, scale: number): nu
   return (width <= 390 && height <= 600 ? 72 : 87) * scale;
 }
 
-/** Fit four Bench rows around the staggered Active cards on a portrait tablet. */
+/** Fit each Active and two Bench rows in its own half of the portrait board. */
 export function tabletPortraitBenchLayout(width: number, height: number, scale: number,
   capacities: number[], handSpace: number) {
   const [topColumns, bottomColumns] = capacities.map(capacity => Math.ceil(capacity / 2));
   const playerGap = 10;
   const boardGap = 12;
-  const activeStagger = 44;
-  const activeToBenchRatio = 1.24;
+  const activeToBenchRatio = 1.4;
   const topBenchTrim = 12 + 4;
   const bottomBenchTrim = 12 + 6;
   const boardWidth = Math.min(width, 1216);
   const benchWidthLimit = (boardWidth - 116 - 3 * 6) / 4;
-  const cardsHeight = height - 4 - handSpace - TOP_HAND_COUNT_SPACE - activeStagger
+  const cardsHeight = height - 4 - handSpace - TOP_HAND_COUNT_SPACE - boardGap
     - 2 * playerGap - topBenchTrim - bottomBenchTrim;
-  const cardWidths = cardsHeight / ASPECT_RATIO;
-  const benchSize = Math.min(benchWidthLimit, cardWidths / (4 + activeToBenchRatio), 156 * scale);
-  const activeSize = Math.min(activeToBenchRatio * benchSize, 184 * scale, (boardWidth - 16 - 28 - 2 * 140) / 2);
-  // Each field reserves half of the middle band. The cards extend into the opposite field.
-  const activeTrackHeight = (activeSize * ASPECT_RATIO + activeStagger - boardGap) / 2;
-  const topFieldHeight = TOP_HAND_COUNT_SPACE + 2 * benchSize * ASPECT_RATIO + playerGap + topBenchTrim + activeTrackHeight;
+  const cardWidthsPerPlayer = cardsHeight / (2 * ASPECT_RATIO);
+  const benchSize = Math.min(benchWidthLimit, cardWidthsPerPlayer / (2 + activeToBenchRatio), 148 * scale);
+  const activeSize = Math.min(activeToBenchRatio * benchSize, 176 * scale);
+  const topFieldHeight = TOP_HAND_COUNT_SPACE + (activeSize + 2 * benchSize) * ASPECT_RATIO + playerGap + topBenchTrim;
   return { activeSize, topColumns, bottomColumns, topSize: benchSize, bottomSize: benchSize,
-    handSpace, playerGap, boardGap, topFieldHeight, activeTrackHeight };
+    handSpace, playerGap, boardGap, topFieldHeight };
 }
 
 /** Reserve both player areas by viewport, never by the number of cards in play. */

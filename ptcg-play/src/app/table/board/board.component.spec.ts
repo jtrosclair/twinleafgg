@@ -205,15 +205,15 @@ describe('responsive bench and drops', () => {
     expect(parseFloat(styles['--active-card-size'])).toBeGreaterThan(85);
   });
 
-  it('makes room for larger portrait tablet cards by staggering the two Actives', () => {
+  it('gives the portrait tablet Actives more space than the two-row Benches', () => {
     bounds = { width: 820, height: 1180 };
     board.ngOnChanges({});
-    expect(board.isPortraitTablet).toBeTrue();
     expect(board.benchRows(board.topPlayer)).toBe(2);
     expect(board.benchRows(board.bottomPlayer)).toBe(2);
-    expect(parseFloat(styles['--bench-card-size'])).toBeGreaterThan(120);
-    expect(parseFloat(styles['--active-card-size'])).toBeGreaterThan(148);
-    expect(parseFloat(styles['--tablet-active-track-height'])).toBeLessThan(130);
+    const bench = parseFloat(styles['--bench-card-size']);
+    const active = parseFloat(styles['--active-card-size']);
+    expect(bench).toBeGreaterThan(90);
+    expect(active / bench).toBeCloseTo(1.4);
     const fieldHeight = styles['--top-field-height'];
     const benchSize = styles['--bench-card-size'];
 
@@ -226,7 +226,6 @@ describe('responsive bench and drops', () => {
 
     bounds = { width: 1180, height: 820 };
     board.ngOnChanges({});
-    expect(board.isPortraitTablet).toBeFalse();
     expect(board.benchRows(board.bottomPlayer)).toBe(1);
   });
 

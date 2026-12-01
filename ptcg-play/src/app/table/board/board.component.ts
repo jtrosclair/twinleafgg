@@ -87,7 +87,6 @@ export class BoardComponent implements AfterViewInit, OnDestroy, OnChanges, OnIn
   public isUpsideDown: boolean = false;
   public stateUtils = StateUtils;
   @HostBinding('class.compact-board') public isCompact = false;
-  @HostBinding('class.portrait-tablet-board') public isPortraitTablet = false;
   @HostBinding('class.scrollable-board') public isScrollable = false;
   private topBenchColumns = DEFAULT_BENCH_SIZE;
   private bottomBenchColumns = 3;
@@ -330,15 +329,13 @@ export class BoardComponent implements AfterViewInit, OnDestroy, OnChanges, OnIn
     const handWidth = height <= 500 ? 88 : Math.min(132, Math.max(94, width * 0.29));
     const handHeight = handWidth * 1.37;
     const normalHandSpace = handHeight - 2;
+    let handSpace = !this.isHandHidden && !this.effectPrompt?.active ? normalHandSpace : 12;
     const wideLayout = singleRowBenchLayout(width, height, normalHandSpace, this.cardScale);
     const wrappedLayout = width >= 700 && height > width
-      ? tabletPortraitBenchLayout(width, height, this.cardScale, capacities, normalHandSpace) : undefined;
+      ? tabletPortraitBenchLayout(width, height, this.cardScale, capacities, handSpace) : undefined;
     const tabletLayout = wrappedLayout && wrappedLayout.bottomSize >= MIN_SINGLE_ROW_CARD_WIDTH
       ? wrappedLayout : undefined;
-    this.isPortraitTablet = !!tabletLayout;
-    this.isCompact = this.isPortraitTablet || height < 500 || (width < 990 && wideLayout.benchSize < MIN_SINGLE_ROW_CARD_WIDTH);
-    host.style.setProperty('--tablet-active-track-height', tabletLayout ? `${tabletLayout.activeTrackHeight}px` : '');
-    let handSpace = !this.isHandHidden && !this.effectPrompt?.active ? normalHandSpace : 12;
+    this.isCompact = !!tabletLayout || height < 500 || (width < 990 && wideLayout.benchSize < MIN_SINGLE_ROW_CARD_WIDTH);
     const cardSize = 60 * this.cardScale;
     let activeSize: number;
     let playerGap = 8;

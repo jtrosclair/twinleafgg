@@ -833,14 +833,21 @@ async function verify(browser, origin, viewport, theme, flow) {
         .map(element => element.getBoundingClientRect().toJSON());
     });
     const [panel, opposingActive, opposingBench, ownActive, ownBench] = await geometry();
-    const portraitTablet = await page.locator('ptcg-board.portrait-tablet-board').count() > 0;
-    assert(opposingBench.bottom <= opposingActive.top + 1 && ownActive.bottom <= ownBench.top + 1,
-      'Effect keeps each Active next to its Bench');
-    if (portraitTablet) {
-      assert(opposingActive.right <= ownActive.left && opposingActive.top < ownActive.top,
-        'A portrait tablet keeps both staggered Actives clear of one another');
-    } else {
-      assert(opposingActive.bottom <= ownActive.top + 1, 'The opposing Active stays above the player Active');
+    const center = ({ left, width }) => left + width / 2;
+    assert(Math.abs(center(opposingActive) - center(ownActive)) <= 1,
+      'Both Actives stay on the same centerline during effects');
+    assert(opposingBench.bottom <= opposingActive.top + 1 && opposingActive.bottom <= ownActive.top + 1
+      && ownActive.bottom <= ownBench.top + 1, 'Both Actives stay vertically stacked between the Benches during effects');
+    if (viewport.width >= 700 && viewport.height > viewport.width) {
+      const cardFaceWidths = zone => page.locator(`${zone} .ptcg-board-card > ptcg-card img.base-image`)
+        .evaluateAll(cards => cards.map(card => card.getBoundingClientRect().width));
+      const [activeFaces, benchFaces] = await Promise.all([
+        cardFaceWidths('.ptcg-board-active'), cardFaceWidths('.ptcg-board-bench')
+      ]);
+      assert.equal(activeFaces.length, 2);
+      assert(benchFaces.length > 0 && Math.min(...activeFaces) > Math.max(...benchFaces),
+        'Both Active card faces stay larger than Bench card faces');
+      assert(ownBench.bottom <= panel.top + 1, 'The effect tray leaves the full player Bench visible');
     }
     assert(panel.x >= 0 && panel.right <= viewport.width && panel.bottom <= viewport.height, 'Effect dock fits the viewport');
     const effectButton = page.locator('button.effect-target').first();
