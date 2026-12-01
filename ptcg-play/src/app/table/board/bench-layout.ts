@@ -3,10 +3,59 @@ const TOP_HAND_COUNT_SPACE = 28;
 const MAX_BENCH_CAPACITY = 8;
 export const MIN_BOARD_WIDTH = 260;
 export const MIN_BOARD_HEIGHT = 300;
+export const WIDE_BENCH_RAIL_WIDTH = 48;
+export const MIN_SINGLE_ROW_CARD_WIDTH = 72;
+const MIN_ACTIVE_TO_BENCH_RATIO = 1.12;
+const MAX_ACTIVE_TO_BENCH_RATIO = 1.5;
+
+/** Fit both full eight-slot rows, Actives, and pile controls above the hand. */
+export function singleRowBenchLayout(width: number, height: number, handSpace: number, scale: number) {
+  const boardWidth = Math.min(width - 24, 1440);
+  const gap = 6;
+  const benchPadding = 12;
+  const fieldGaps = 2 * gap;
+  const widthLimit = (boardWidth - 2 * WIDE_BENCH_RAIL_WIDTH - fieldGaps
+    - benchPadding - (MAX_BENCH_CAPACITY - 1) * gap) / MAX_BENCH_CAPACITY;
+  // Allow for the board gutters, both Bench outlines, and space above the hand.
+  const sideCardWidths = (height - handSpace - 84) / (2 * ASPECT_RATIO);
+  const benchFit = Math.min(widthLimit, sideCardWidths / (1 + MIN_ACTIVE_TO_BENCH_RATIO));
+  const defaultBench = Math.min(benchFit, 148);
+  const defaultActive = Math.min(defaultBench * MAX_ACTIVE_TO_BENCH_RATIO, sideCardWidths - defaultBench, 176);
+  const benchSize = Math.min(benchFit, defaultBench * scale);
+  const activeSize = Math.min(defaultActive * scale, benchSize * MAX_ACTIVE_TO_BENCH_RATIO, sideCardWidths - benchSize);
+  // When width limits the Bench, spread the fields toward the hand on tall boards.
+  const spareHeight = Math.max(0, sideCardWidths - activeSize - benchSize) * ASPECT_RATIO;
+  const playerGap = 8 + Math.min(spareHeight, benchSize * ASPECT_RATIO);
+  return { boardWidth, benchSize, activeSize, playerGap };
+}
 
 
 export function activeCardSize(width: number, height: number, scale: number): number {
   return (width <= 390 && height <= 600 ? 72 : 87) * scale;
+}
+
+/** Fit four Bench rows around the staggered Active cards on a portrait tablet. */
+export function tabletPortraitBenchLayout(width: number, height: number, scale: number,
+  capacities: number[], handSpace: number) {
+  const [topColumns, bottomColumns] = capacities.map(capacity => Math.ceil(capacity / 2));
+  const playerGap = 10;
+  const boardGap = 12;
+  const activeStagger = 44;
+  const activeToBenchRatio = 1.24;
+  const topBenchTrim = 12 + 4;
+  const bottomBenchTrim = 12 + 6;
+  const boardWidth = Math.min(width, 1216);
+  const benchWidthLimit = (boardWidth - 116 - 3 * 6) / 4;
+  const cardsHeight = height - 4 - handSpace - TOP_HAND_COUNT_SPACE - activeStagger
+    - 2 * playerGap - topBenchTrim - bottomBenchTrim;
+  const cardWidths = cardsHeight / ASPECT_RATIO;
+  const benchSize = Math.min(benchWidthLimit, cardWidths / (4 + activeToBenchRatio), 156 * scale);
+  const activeSize = Math.min(activeToBenchRatio * benchSize, 184 * scale, (boardWidth - 16 - 28 - 2 * 140) / 2);
+  // Each field reserves half of the middle band. The cards extend into the opposite field.
+  const activeTrackHeight = (activeSize * ASPECT_RATIO + activeStagger - boardGap) / 2;
+  const topFieldHeight = TOP_HAND_COUNT_SPACE + 2 * benchSize * ASPECT_RATIO + playerGap + topBenchTrim + activeTrackHeight;
+  return { activeSize, topColumns, bottomColumns, topSize: benchSize, bottomSize: benchSize,
+    handSpace, playerGap, boardGap, topFieldHeight, activeTrackHeight };
 }
 
 /** Reserve both player areas by viewport, never by the number of cards in play. */

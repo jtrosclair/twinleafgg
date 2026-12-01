@@ -75,7 +75,8 @@ async function verifyStackedBoard(browser, origin, theme) {
     { width: 320, height: 568 }, { width: 390, height: 844 },
     { width: 667, height: 375 }, { width: 844, height: 390 },
     { width: 989, height: 499 }, { width: 990, height: 390 },
-    { width: 1280, height: 900 }, { width: 1600, height: 500 },
+    { width: 820, height: 1180 }, { width: 1024, height: 1366 }, { width: 1280, height: 900 },
+    { width: 1920, height: 1080 }, { width: 1600, height: 500 },
     { width: 1170, height: 240 }
   ];
   const page = await browser.newPage({ viewport: viewports[0], isMobile: true, hasTouch: true });
@@ -96,6 +97,9 @@ async function verifyStackedBoard(browser, origin, theme) {
         const [playerBench, playerActive] = slots.map(slot => box(player.querySelector(slot)));
         return { board: box(board), opponent: box(opponent), player: box(player),
           opponentBench, opponentActive, playerBench, playerActive,
+          playerBenchRows: Number(player.querySelector('.ptcg-board-bench').style.getPropertyValue('--bench-rows')),
+          activeArtwork: box(player.querySelector('.ptcg-board-active .base-image')),
+          benchArtwork: box(opponent.querySelector('.ptcg-board-bench .base-image')),
           hand: document.querySelector('ptcg-hand .hand-card')?.getBoundingClientRect().toJSON(),
           scrollable: getComputedStyle(board).overflowY === 'auto', scrollHeight: board.scrollHeight };
       });
@@ -104,12 +108,27 @@ async function verifyStackedBoard(browser, origin, theme) {
       assert(Math.abs(opponent.left - player.left) <= 1 && Math.abs(opponent.width - player.width) <= 1,
         label + ' must render the player fields in one column.');
       const center = slot => slot.left + slot.width / 2;
-      assert(Math.abs(center(opponentActive) - center(playerActive)) <= 1,
-        label + ' must align both Active Pokémon down the center.');
       assert(opponentBench.bottom <= opponentActive.top + 1
-        && opponentActive.bottom <= playerActive.top + 1
         && playerActive.bottom <= playerBench.top + 1,
-      label + ' must place the Actives between the two benches.');
+      label + ' must place each Active next to its own Bench.');
+      if (viewport.width >= 700 && viewport.height > viewport.width) {
+        assert(opponentActive.right <= playerActive.left && opponentActive.top < playerActive.top
+          && playerActive.top < opponentActive.bottom, label + ' uses the middle area for two staggered Actives.');
+        assert(Math.abs((center(opponentActive) + center(playerActive)) / 2 - center(board)) <= 1,
+          label + ' centers the two Actives as a pair.');
+        assert.equal(geometry.playerBenchRows, 2, label + ' wraps the portrait Bench into two rows.');
+        assert(geometry.activeArtwork.width > 140 && geometry.benchArtwork.width > 120,
+          label + ' uses portrait height for larger card faces.');
+      } else {
+        assert(Math.abs(center(opponentActive) - center(playerActive)) <= 1
+          && opponentActive.bottom <= playerActive.top + 1,
+        label + ' must align both Active Pokémon down the center.');
+      }
+      if (viewport.width === 1920) {
+        assert.equal(geometry.playerBenchRows, 1, label + ' must fit a full Bench in a single row.');
+        assert(geometry.activeArtwork.width > 140 && geometry.benchArtwork.width > 130,
+          label + ' must grow the visible card faces, including the Active artwork.');
+      }
       if (viewport.height >= 300) {
         assert(opponentBench.top >= board.top && playerBench.bottom <= (hand?.top ?? board.bottom) + 1,
           label + ' must fit both benches above the hand.');

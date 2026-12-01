@@ -192,6 +192,64 @@ describe('responsive bench and drops', () => {
     expect(styles['--hand-space']).toBe('12px');
   });
 
+  it('switches a landscape board to one row when eight cards fit beside the pile controls', () => {
+    bounds = { width: 761, height: 720 };
+    board.ngOnChanges({});
+    expect(board.benchRows(board.bottomPlayer)).toBe(2);
+
+    bounds.width = 762;
+    board.ngOnChanges({});
+    expect(board.benchRows(board.topPlayer)).toBe(1);
+    expect(board.benchRows(board.bottomPlayer)).toBe(1);
+    expect(parseFloat(styles['--bench-card-size'])).toBeCloseTo(72);
+    expect(parseFloat(styles['--active-card-size'])).toBeGreaterThan(85);
+  });
+
+  it('makes room for larger portrait tablet cards by staggering the two Actives', () => {
+    bounds = { width: 820, height: 1180 };
+    board.ngOnChanges({});
+    expect(board.isPortraitTablet).toBeTrue();
+    expect(board.benchRows(board.topPlayer)).toBe(2);
+    expect(board.benchRows(board.bottomPlayer)).toBe(2);
+    expect(parseFloat(styles['--bench-card-size'])).toBeGreaterThan(120);
+    expect(parseFloat(styles['--active-card-size'])).toBeGreaterThan(148);
+    expect(parseFloat(styles['--tablet-active-track-height'])).toBeLessThan(130);
+    const fieldHeight = styles['--top-field-height'];
+    const benchSize = styles['--bench-card-size'];
+
+    board.bottomPlayer.bench = Array.from({ length: 8 }, () => new PokemonCardList());
+    board.ngOnChanges({});
+    expect(board.benchColumns(board.bottomPlayer)).toBe(4);
+    expect(board.benchRows(board.bottomPlayer)).toBe(2);
+    expect(styles['--top-field-height']).toBe(fieldHeight);
+    expect(styles['--bench-card-size']).toBe(benchSize);
+
+    bounds = { width: 1180, height: 820 };
+    board.ngOnChanges({});
+    expect(board.isPortraitTablet).toBeFalse();
+    expect(board.benchRows(board.bottomPlayer)).toBe(1);
+  });
+
+  it('scales one-row cards with desktop space and keeps their size through a bench expansion', () => {
+    bounds = { width: 1280, height: 900 };
+    board.ngOnChanges({});
+    const bench = parseFloat(styles['--bench-card-size']);
+    const active = parseFloat(styles['--active-card-size']);
+    expect(bench).toBeGreaterThan(100);
+    expect(active).toBeGreaterThan(120);
+
+    board.bottomPlayer.bench = Array.from({ length: 8 }, () => new PokemonCardList());
+    board.ngOnChanges({});
+    expect(board.benchRows(board.bottomPlayer)).toBe(1);
+    expect(parseFloat(styles['--bench-card-size'])).toBe(bench);
+    expect(parseFloat(styles['--active-card-size'])).toBe(active);
+
+    bounds = { width: 1920, height: 1080 };
+    board.ngOnChanges({});
+    expect(parseFloat(styles['--bench-card-size'])).toBeGreaterThan(bench);
+    expect(parseFloat(styles['--active-card-size'])).toBeGreaterThan(active);
+  });
+
   it('reserves both bench rows so filling slots cannot move the board', () => {
     bounds.height = 844; board.ngOnChanges({});
     const fieldHeight = styles['--top-field-height'];

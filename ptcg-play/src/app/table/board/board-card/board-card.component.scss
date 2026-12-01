@@ -19,7 +19,7 @@ $ptcg-energy-card-offset: 13%;
 
 // ==================== MAIN COMPONENT STYLES ====================
 .ptcg-board-card {
-  max-width: map-get($ptcg-size, card);
+  max-width: var(--board-card-max-width, #{map-get($ptcg-size, card)});
   min-width: 0;
   width: 100%;
   position: relative;

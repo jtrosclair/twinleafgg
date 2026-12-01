@@ -14,7 +14,10 @@ import { GameService, KnockoutPromotion } from '../../api/services/game.service'
 import { LocalGameState } from 'src/app/shared/session/session.interface';
 import { SettingsService } from '../../shared/services/settings.service';
 import { BoardInteractionService } from '../../shared/services/board-interaction.service';
-import { activeCardSize, MIN_BOARD_HEIGHT, MIN_BOARD_WIDTH, phantomBenchLayout, portraitBenchLayout } from './portrait-bench-layout';
+import {
+  MIN_BOARD_HEIGHT, MIN_BOARD_WIDTH, MIN_SINGLE_ROW_CARD_WIDTH, WIDE_BENCH_RAIL_WIDTH,
+  phantomBenchLayout, portraitBenchLayout, singleRowBenchLayout, tabletPortraitBenchLayout
+} from './bench-layout';
 
 const MAX_BENCH_SIZE = 8;
 const DEFAULT_BENCH_SIZE = 5;
@@ -84,6 +87,7 @@ export class BoardComponent implements AfterViewInit, OnDestroy, OnChanges, OnIn
   public isUpsideDown: boolean = false;
   public stateUtils = StateUtils;
   @HostBinding('class.compact-board') public isCompact = false;
+  @HostBinding('class.portrait-tablet-board') public isPortraitTablet = false;
   @HostBinding('class.scrollable-board') public isScrollable = false;
   private topBenchColumns = DEFAULT_BENCH_SIZE;
   private bottomBenchColumns = 3;
@@ -313,7 +317,6 @@ export class BoardComponent implements AfterViewInit, OnDestroy, OnChanges, OnIn
     const host = this.elementRef.nativeElement;
     const bounds = host.getBoundingClientRect();
     if (!bounds.width || !bounds.height) { return; }
-    this.isCompact = bounds.width < 990 || bounds.height < 500;
     this.isScrollable = bounds.width < MIN_BOARD_WIDTH || bounds.height < MIN_BOARD_HEIGHT;
     const width = Math.max(bounds.width, MIN_BOARD_WIDTH);
     const height = Math.max(bounds.height, MIN_BOARD_HEIGHT);
@@ -326,9 +329,18 @@ export class BoardComponent implements AfterViewInit, OnDestroy, OnChanges, OnIn
     }
     const handWidth = height <= 500 ? 88 : Math.min(132, Math.max(94, width * 0.29));
     const handHeight = handWidth * 1.37;
-    let handSpace = !this.isHandHidden && !this.effectPrompt?.active ? handHeight - 2 : 12;
+    const normalHandSpace = handHeight - 2;
+    const wideLayout = singleRowBenchLayout(width, height, normalHandSpace, this.cardScale);
+    const wrappedLayout = width >= 700 && height > width
+      ? tabletPortraitBenchLayout(width, height, this.cardScale, capacities, normalHandSpace) : undefined;
+    const tabletLayout = wrappedLayout && wrappedLayout.bottomSize >= MIN_SINGLE_ROW_CARD_WIDTH
+      ? wrappedLayout : undefined;
+    this.isPortraitTablet = !!tabletLayout;
+    this.isCompact = this.isPortraitTablet || height < 500 || (width < 990 && wideLayout.benchSize < MIN_SINGLE_ROW_CARD_WIDTH);
+    host.style.setProperty('--tablet-active-track-height', tabletLayout ? `${tabletLayout.activeTrackHeight}px` : '');
+    let handSpace = !this.isHandHidden && !this.effectPrompt?.active ? normalHandSpace : 12;
     const cardSize = 60 * this.cardScale;
-    let activeSize = activeCardSize(width, height, this.cardScale);
+    let activeSize: number;
     let playerGap = 8;
     let boardGap = 8;
     let topSize: number;
@@ -336,7 +348,7 @@ export class BoardComponent implements AfterViewInit, OnDestroy, OnChanges, OnIn
     let topFieldHeight = 0;
 
     if (this.isCompact) {
-      const layout = phantomLayout ?? portraitBenchLayout(width, height, this.cardScale, capacities, handSpace);
+      const layout = phantomLayout ?? tabletLayout ?? portraitBenchLayout(width, height, this.cardScale, capacities, handSpace);
       this.topBenchColumns = layout.topColumns;
       this.bottomBenchColumns = layout.bottomColumns;
       activeSize = layout.activeSize;
@@ -350,11 +362,16 @@ export class BoardComponent implements AfterViewInit, OnDestroy, OnChanges, OnIn
       host.style.setProperty('--board-min-width', `${MIN_BOARD_WIDTH}px`);
       host.style.setProperty('--board-min-height', `${MIN_BOARD_HEIGHT}px`);
     } else {
-      const columns = Math.max(...capacities);
-      const widthLimit = (Math.min(width - 24, 1200) - 60 - 4 * cardSize - (columns - 1) * 6) / columns;
-      const heightLimit = (height - handSpace - 92 - 2 * activeSize * 1.37) / (2 * 1.37);
-      topSize = bottomSize = Math.min(82 * this.cardScale, widthLimit, heightLimit);
+      const layout = this.effectPrompt?.active
+        ? singleRowBenchLayout(width, height, handSpace, this.cardScale) : wideLayout;
+      activeSize = layout.activeSize;
+      topSize = bottomSize = layout.benchSize;
+      playerGap = layout.playerGap;
     }
+    host.style.setProperty('--board-content-width', `${this.isCompact ? 1200 : wideLayout.boardWidth}px`);
+    host.style.setProperty('--board-rail-width', `${WIDE_BENCH_RAIL_WIDTH}px`);
+    host.style.setProperty('--board-card-max-width', tabletLayout || !this.isCompact ? 'none' : '');
+    const sideSpace = this.isCompact ? 8 : Math.min((width - wideLayout.boardWidth) / 2, wideLayout.boardWidth * .15);
     const activeHeight = activeSize * 1.37;
     if (this.topPlayer?.id === this.clientId) {
       bottomSize = Math.min(bottomSize, topSize);
@@ -375,7 +392,7 @@ export class BoardComponent implements AfterViewInit, OnDestroy, OnChanges, OnIn
       host.style.setProperty(`--${side}-bench-shift`, `${Math.max(0, 44 - (fieldWidth - benchWidth) / 2)}px`);
     });
     host.style.setProperty('--shared-zone-y', `${(this.isCompact ? topFieldHeight : activeHeight + playerGap + topBenchHeight) + boardGap / 2}px`);
-    host.style.setProperty('--board-side-space', `${this.isCompact ? 8 : (width - Math.min(width - 24, 1200)) / 2}px`);
+    host.style.setProperty('--board-side-space', `${sideSpace}px`);
     host.style.setProperty('--active-card-size', `${activeSize}px`);
     host.style.setProperty('--card-size', `${cardSize}px`);
     host.style.setProperty('--bench-card-size', `${bottomSize}px`);

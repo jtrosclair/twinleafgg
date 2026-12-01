@@ -833,8 +833,15 @@ async function verify(browser, origin, viewport, theme, flow) {
         .map(element => element.getBoundingClientRect().toJSON());
     });
     const [panel, opposingActive, opposingBench, ownActive, ownBench] = await geometry();
-    assert(opposingBench.bottom <= opposingActive.top + 1 && opposingActive.bottom <= ownActive.top + 1
-      && ownActive.bottom <= ownBench.top + 1, 'Effect keeps the traditional board order');
+    const portraitTablet = await page.locator('ptcg-board.portrait-tablet-board').count() > 0;
+    assert(opposingBench.bottom <= opposingActive.top + 1 && ownActive.bottom <= ownBench.top + 1,
+      'Effect keeps each Active next to its Bench');
+    if (portraitTablet) {
+      assert(opposingActive.right <= ownActive.left && opposingActive.top < ownActive.top,
+        'A portrait tablet keeps both staggered Actives clear of one another');
+    } else {
+      assert(opposingActive.bottom <= ownActive.top + 1, 'The opposing Active stays above the player Active');
+    }
     assert(panel.x >= 0 && panel.right <= viewport.width && panel.bottom <= viewport.height, 'Effect dock fits the viewport');
     const effectButton = page.locator('button.effect-target').first();
     const targetBox = await effectButton.boundingBox();
@@ -1586,7 +1593,8 @@ async function verifyChosenPromotion(browser, origin) {
     let scenarios = 0;
     const portraitOnly = process.argv.includes('--phantom-portrait');
     const screenshotViewport = { width: 588, height: 1280 };
-    const selectedViewports = portraitOnly ? [screenshotViewport, viewports[3]]
+    const portraitViewports = [screenshotViewport, viewports[3], { width: 820, height: 1180 }, { width: 1024, height: 1366 }];
+    const selectedViewports = portraitOnly ? portraitViewports
       : process.argv.includes('--desktop') ? [viewports[0]] : [...viewports, screenshotViewport];
     for (const viewport of selectedViewports) {
       for (const theme of ['dark', 'light']) {
