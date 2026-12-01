@@ -305,6 +305,7 @@
     "CHOOSE_POKEMON_TO_EVOLVE": "進化させるポケモンを選択してください。",
     "CHOOSE_POKEMON_TO_HEAL": "回復するポケモンを選択してください。",
     "CHOOSE_POKEMON_TO_PICK_UP": "手札に戻すポケモンを選択してください。",
+    "CHOOSE_POKEMON_TO_DISCARD_TOOLS": "ポケモンのどうぐをトラッシュしたいポケモンを選んでください。",
     "CHOOSE_POKEMON_TO_SWITCH": "アクティブポケモンと入れ替えるポケモンを選択してください。",
     "CHOOSE_POKEMON_TO_SWAP": "入れ替えるポケモンを選択してください。",
     "CHOOSE_POKEMON_TO_SHUFFLE": "山札に戻して切るポケモンを選択してください。",
