@@ -25,11 +25,14 @@ import { Rules } from '../game/store/state/rules';
 import { Store } from '../game/store/store';
 import { StoreHandler } from '../game/store/store-handler';
 import { PromptResolver } from '../simple-bot/prompt-resolver/prompt-resolver';
-import { allPromptResolvers, defaultArbiterOptions, defaultStateScores } from '../simple-bot/simple-bot-definitions';
+import { allPromptResolvers, allSimpleTactics, defaultArbiterOptions, defaultStateScores } from '../simple-bot/simple-bot-definitions';
 import { SimpleBotOptions } from '../simple-bot/simple-bot-options';
 import { Base64 } from '../utils/base64';
 import { ensureClientCards } from './cards';
 import { describePuzzleCardRules, describePuzzleDecision, PuzzleDecision } from './puzzle-decisions';
+
+import { horrorHouseReply } from './horror-house-pilot';
+import { SimpleTactic } from '../simple-bot/simple-tactics/simple-tactics';
 
 export interface SnapshotOptions {
   stateData: string;
@@ -62,6 +65,7 @@ export class ClientSimulator implements StoreHandler {
   private serializer = new StateSerializer();
   private arbiter = new Arbiter();
   private resolvers: PromptResolver[];
+  private pilotTactics: SimpleTactic[];
   private humanTurn: number | undefined;
   private snapshotOptions: SnapshotOptions | undefined;
   private history: Checkpoint[] = [];
@@ -78,6 +82,7 @@ export class ClientSimulator implements StoreHandler {
       scores: defaultStateScores,
       arbiter: defaultArbiterOptions
     };
+    this.pilotTactics = allSimpleTactics.map(Tactic => new Tactic(options));
     this.resolvers = allPromptResolvers.map(Resolver => new Resolver(options));
   }
 
@@ -152,6 +157,7 @@ export class ClientSimulator implements StoreHandler {
       this.humanTurn = state.activePlayer === 0 ? state.turn : undefined;
       this.store = new Store(this, options.stopAfterOpponentDraw
         ? (current, player) => this.humanTurn !== undefined && player === current.players[1]
+          && (!current.horrorHousePilot || current.turn > current.horrorHousePilot.openingTurn + 1)
         : undefined);
       if (options.readOnly) {
         // This snapshot is for display and has no playable continuation.
@@ -364,7 +370,14 @@ export class ClientSimulator implements StoreHandler {
       }
       // Resolved prompts are never part of a snapshot sent back to PrizeMap.
       state.prompts = [];
-      if (this.humanTurn !== undefined && (state.turn !== this.humanTurn || state.activePlayer !== 0)) {
+      const pilot = state.horrorHousePilot;
+      if (pilot && state.activePlayer === 1 && state.phase === GamePhase.PLAYER_TURN
+          && state.turn === pilot.openingTurn + 1) {
+        this.store.state = this.store.dispatch(horrorHouseReply(this.store, pilot, this.pilotTactics), 4);
+        continue;
+      }
+      if (pilot ? state.turn > pilot.openingTurn + 2
+        : this.humanTurn !== undefined && (state.turn !== this.humanTurn || state.activePlayer !== 0)) {
         this.complete = true;
         return;
       }

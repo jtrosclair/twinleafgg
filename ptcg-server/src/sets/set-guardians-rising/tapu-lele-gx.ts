@@ -133,6 +133,8 @@ export class TapuLeleGX extends PokemonCard {
         .reduce((left, p) => left + p.provides.length, 0);
 
       effect.damage = (playerEnergyCount + opponentEnergyCount) * 20;
+      effect.ignoreWeakness = true;
+      effect.ignoreResistance = true;
     }
 
     if (WAS_ATTACK_USED(effect, 1, this)) {

@@ -77,4 +77,6 @@ export class State {
   public gameSettings: GameSettings = new GameSettings();
 
   public winConditions?: WinConditions;
+  /** Opt-in private two-turn pilot. Stored on the board so undo preserves its fixed deadline. */
+  public horrorHousePilot?: import('../../../client/horror-house-pilot').HorrorHousePilot;
 }
